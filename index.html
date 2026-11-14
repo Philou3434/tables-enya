@@ -301,9 +301,26 @@ function tick(){
   $('meter').textContent=counter+(data.clock
     ? ' · '+duration(run.mode==='time'?Math.ceil((300000-elapsed)/1000)*1000:elapsed):'');
 }
+const exerciseTypes=['product','missing','division'];
+function exercise(f,type,reverse){
+  const [a,b]=reverse?[f.b,f.a]:[f.a,f.b];
+  const product=f.value;
+  const relation=`${a} × ${b} = ${product}`;
+  if(type==='missing'){
+    const left=Math.random()<.5;
+    return {type,prompt:left?`? × ${a} = ${product}`:`${a} × ? = ${product}`,
+      answer:b,relation,bridge:`${product} ÷ ${a} = ?`,solution:relation};
+  }
+  if(type==='division'){
+    return {type,prompt:`${product} ÷ ${a} = ?`,answer:b,relation,bridge:`${a} × ? = ${product}`,
+      solution:`${product} ÷ ${a} = ${b}`};
+  }
+  return {type,prompt:`${a} × ${b} = ?`,answer:product,relation,
+    solution:relation,inverse:a===b?null:`${b} × ${a} = ?`};
+}
 function pick(){
   const i=run.retries.findIndex(retry=>retry.at<=run.rows.length);
-  if(i>=0) return run.retries.splice(i,1)[0].f;
+  if(i>=0) return run.retries.splice(i,1)[0];
   const preferred=run.p==='mix'
     ? (run.counts.extra<Math.round((run.rows.length+1)*.3)?'extra':'base')
     : run.p;
@@ -314,26 +331,27 @@ function pick(){
     // Un fait en attente de reprise reste hors de la rotation ordinaire.
     for(let n=0;n<list.length;n++){
       const f=list[run.positions[p]++%list.length];
-      if(!run.retries.some(retry=>retry.f===f)) return f;
+      if(!run.retries.some(retry=>retry.f===f)) return {f};
     }
   }
 }
 function next(){
   if(!run || (run.mode==='count' && run.rows.length===20)){finish();return;}
-  const f=pick();
-  if(!f){ finish(); return; }
-  let [a,b]=Math.random()<.5?[f.a,f.b]:[f.b,f.a];
+  const selection=pick();
+  if(!selection){ finish(); return; }
+  const {f}=selection;
   run.f=f;
+  if(!run.exerciseTypes?.length) run.exerciseTypes=shuffle([...exerciseTypes]);
+  run.exercise=selection.exercise || exercise(f,run.exerciseTypes.pop(),Math.random()<.5);
+  run.firstMs=null;
   run.used.add(f.pack);
   run.counts[f.pack]++;
-  run.question=`${a} × ${b}`;
-  run.inverse=`${b} × ${a}`;
   run.assistance=strategy(f);
   run.errorsHere=[];
   run.recordedErrors=0;
   run.pendingResolved=false;
   run.index=0;
-  show('first',run.question+' = ?',run.rows.at(-1)?.feedback || '');
+  show('first',run.exercise.prompt,run.rows.at(-1)?.feedback || '');
   tick();
 }
 function show(phase,prompt,hint=''){
@@ -364,25 +382,29 @@ function hintStep(){
   show('hint',run.assistance.steps[run.index].prompt,'On décompose le calcul.');
 }
 function correction(){
-  show('copy',run.assistance.full,'Retape le résultat pour continuer.');
+  const q=run.exercise;
+  const solution=q.type==='product'?run.assistance.full:
+    q.solution+' · '+(q.type==='division'?q.relation:run.assistance.full);
+  show('copy',solution,'Retape '+q.answer+' pour continuer.');
 }
 function submit(){
   if(run.phase==='first'){
     const ms=performance.now()-run.since;
+    run.firstMs=ms;
     const box=item(run.f)?.box || 1;
-    if(+run.entry===run.f.value){
+    if(+run.entry===run.exercise.answer){
       if(ms>(run.f.pack==='base'?6000:10000)) error('fragile');
       resolve(run.errorsHere.length?'slow':'fast');
       return;
     }
     mistake(ms);
     // Les deux orientations utilisent le même fait et la même boîte.
-    if(box>=3 && run.f.a!==run.f.b) show('inverse','Tu connais '+run.inverse+' ?','Essaie dans cet ordre.');
+    if(box>=3 && run.exercise.inverse) show('inverse',run.exercise.inverse,'Essaie dans cet ordre.');
     else hintStep();
     return;
   }
   if(run.phase==='copy'){
-    if(+run.entry===run.f.value) resolve('failed');
+    if(+run.entry===run.exercise.answer) resolve('failed');
     else{mistake(performance.now()-run.since);correction();}
     return;
   }
@@ -392,10 +414,11 @@ function submit(){
       mistake(performance.now()-run.since);
       correction();
     }else if(++run.index<run.assistance.steps.length) hintStep();
-    else show('again',run.question+' = ?',step.after);
+    else show('again',run.exercise.prompt,run.exercise.type==='product'?step.after:
+      step.after+' Puis utilise : '+run.exercise.bridge);
     return;
   }
-  if(+run.entry===run.f.value){resolve('helped');return;}
+  if(+run.entry===run.exercise.answer){resolve('helped');return;}
   mistake(performance.now()-run.since);
   if(run.phase==='inverse') hintStep();
   else correction();
@@ -411,12 +434,13 @@ function resolve(outcome){
   }
   if(outcome==='failed'){
     const at=run.rows.length+4+Math.floor(Math.random()*3);
-    run.retries.push({f,at});
+    run.retries.push({f,at,exercise:run.exercise});
   }
   const feedback={fast:'Bien joué.',slow:'C’est juste. Ce calcul reste à consolider.',
     helped:'Tu as retrouvé le résultat.',failed:'On reprendra ce calcul.'};
   run.pendingResolved=true;
-  run.rows.push({f,first,assistance:run.assistance.full,feedback:feedback[outcome]});
+  run.rows.push({f,first,outcome,exercise:run.exercise,ms:run.firstMs,
+    assistance:run.assistance.full,feedback:feedback[outcome]});
   beep(outcome!=='failed');
   save();
   $('streak').textContent=`Série : ${run.streak} · Record : ${data[run.p].record}`;
@@ -468,15 +492,26 @@ function finish(){
   clearInterval(run.timer);
   const elapsed=Math.min(performance.now()-run.started,run.mode==='time'?300000:Infinity);
   if(run.f && run.errorsHere?.length && !run.pendingResolved){
-    run.rows.push({f:run.f,first:false,assistance:run.assistance.full});
+    run.rows.push({f:run.f,first:false,outcome:'unfinished',exercise:run.exercise,
+      ms:run.firstMs,assistance:run.assistance.full});
   }
   const score=run.rows.filter(row=>row.first).length;
   const missed=[...new Map(run.rows.filter(row=>!row.first).map(row=>
-    [row.f.pack+row.f.id,row])).values()];
+    [row.f.pack+row.exercise.prompt,row])).values()];
   const summary=$('summary');
   summary.replaceChildren();
   const overview=`${names[run.p]} · ${score}/${run.rows.length} justes du premier coup · ${duration(elapsed)} · Meilleure série : ${run.best}`;
   paragraph(summary,overview);
+  const assisted=run.rows.filter(row=>row.outcome==='helped').length;
+  const corrected=run.rows.filter(row=>row.outcome==='failed').length;
+  const unfinished=run.rows.filter(row=>row.outcome==='unfinished').length;
+  if(run.rows.length){
+    paragraph(summary,`Avec aide : ${assisted} · Correction recopiée : ${corrected}`+
+      (unfinished?` · En cours d’aide à la fin : ${unfinished}`:''));
+    const total=run.rows.reduce((sum,row)=>sum+row.ms,0);
+    const average=(total/run.rows.length/1000).toLocaleString('fr-FR',{maximumFractionDigits:1});
+    paragraph(summary,`Temps moyen avant la première réponse : ${average} s.`);
+  }
   if(!run.rows.length) paragraph(summary,'Aucun calcul terminé. Les boîtes en avance seront revues à leur prochaine échéance.');
   const guidance={
     précipitation:'Prends une seconde pour vérifier.',
@@ -495,13 +530,14 @@ function finish(){
     const list=document.createElement('ul');
     for(const row of missed){
       const li=document.createElement('li');
-      li.textContent=`${names[row.f.pack]} · ${row.assistance}`;
+      li.textContent=row.exercise.prompt+' · '+(row.exercise.type==='division'
+        ? row.exercise.solution+' · ' : '')+row.assistance;
       list.append(li);
     }
     summary.append(list);
   }
   report=[`Enya — ${new Date().toLocaleDateString('fr-FR')}`,overview,
-    'Faits ratés : '+(missed.map(r=>`${r.f.a}×${r.f.b}${run.p==='mix'?(r.f.pack==='base'?' (base)':' (rem.)'):''}`).join(', ')||'aucun'),
+    'Faits ratés : '+(missed.map(r=>`${r.exercise.prompt}${run.p==='mix'?(r.f.pack==='base'?' (base)':' (rem.)'):''}`).join(', ')||'aucun'),
     ...(weak.length?['Tables à retravailler : '+weak.join(' / ')]:[])].join('\n');
   run=null;
   $('shareText').hidden=true;
