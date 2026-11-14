@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#254b70">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>Les tables d’Enya</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef4fa;--card:#fff;--ink:#17334d;--accent:#254b70;--edge:#b9cadd}
+@media(prefers-color-scheme:dark){
+:root{--bg:#112232;--card:#1a3249;--ink:#edf5ff;--accent:#315f89;--edge:#708ba5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem system-ui,sans-serif}
+main{max-width:36rem;margin:auto;padding:12px 12px max(12px,env(safe-area-inset-bottom))}
+section{background:var(--card);border-radius:16px;padding:12px;margin-top:10px}
+h1,h2,p{margin:0 0 10px}
+h1{font-size:1.6rem} h2{font-size:1.2rem}
+button,select,label{font:inherit}
+button,select{min-height:44px;border:1px solid var(--edge);border-radius:10px;background:var(--card);color:var(--ink);padding:5px 9px;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #dd9350;outline-offset:2px}
+.primary,[aria-pressed=true]{background:var(--accent);color:white}
+[hidden]{display:none!important}
+nav,.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+label{display:flex;align-items:center;gap:8px;min-height:44px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+#prompt,#answer{text-align:center;overflow-wrap:anywhere}
+#prompt{font-size:clamp(1.1rem,5vw,1.65rem);font-weight:700}
+#answer{display:block;font-size:1.6rem;min-height:38px;font-variant-numeric:tabular-nums}
+#keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#keys button{min-height:50px;font-size:1.2rem;touch-action:manipulation}
+#board{overflow:auto}
+table{border-spacing:2px;font-size:.8rem;text-align:center}
+td button{width:44px;padding:0;color:#171717}
+td button[data-box="5"]{color:#fff}
+.legend span{display:inline-block;color:#171717;border-radius:4px;padding:3px;margin:2px}
+.legend span[data-box="5"]{color:white}
+[data-box="0"]{background:#dbe1e9}[data-box="1"]{background:#f5aaaa}
+[data-box="2"]{background:#ffc583}[data-box="3"]{background:#ffea8b}
+[data-box="4"]{background:#b7e49f}[data-box="5"]{background:#246344}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
+</style>
+<main>
+<nav id="nav" aria-label="Navigation">
+<button data-page="home">Accueil</button>
+<button data-page="progress">Progression</button>
+<button data-page="settings">Réglages</button>
+</nav>
+<p id="notice" role="status" hidden></p>
+<section id="home">
+<h1>Les tables d’Enya</h1>
+<label>Paquet <select id="pack"><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option></select></label>
+<p id="personal"></p>
+<div class="row">
+<button class="primary" id="count">20 questions</button>
+<button class="primary" id="timed">5 minutes</button>
+</div>
+</section>
+<section id="play" hidden>
+<div class="row"><button id="stop">Terminer</button></div>
+<p id="meter"></p>
+<p id="streak"></p>
+<p id="prompt" aria-live="polite"></p>
+<p id="hint" aria-live="polite"></p>
+<output id="answer" aria-label="Réponse"></output>
+<button id="anchor" class="primary" hidden>J’ai lu, commencer</button>
+<div id="keys" aria-label="Clavier numérique"></div>
+</section>
+<section id="results" hidden>
+<h2>Bilan de la séance</h2>
+<div id="summary"></div>
+<button id="share" class="primary">Envoyer mon bilan</button>
+<p id="shareStatus" role="status"></p>
+<pre id="shareText" hidden></pre>
+</section>
+<section id="progress" hidden>
+<h2>Progression</h2>
+<div class="row" id="tabs">
+<button data-pack="base" aria-pressed="true">Tables de base</button>
+<button data-pack="extra" aria-pressed="false">Remarquables</button>
+</div>
+<p class="legend"><span data-box="0">Jamais vu</span><span data-box="1">1</span><span data-box="2">2</span><span data-box="3">3</span><span data-box="4">4</span><span data-box="5">5</span></p>
+<p id="detail" role="status">Touche une case pour voir son détail.</p>
+<div id="board" tabindex="0" aria-label="Grille défilante des produits"></div>
+</section>
+<section id="settings" hidden>
+<h2>Réglages</h2>
+<label>Table maximale <select id="max"><option>10</option><option>12</option></select></label>
+<label><input id="clock" type="checkbox"> Afficher le chrono</label>
+<label><input id="sound" type="checkbox"> Activer les sons</label>
+<fieldset><legend>Tables remarquables actives</legend><div class="row" id="options"></div></fieldset>
+<p id="settingsStatus" role="status"></p>
+<div class="row">
+<button id="export">Exporter la progression</button>
+<button id="import">Importer la progression</button>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<button id="reset">Réinitialiser</button>
+</div>
+<div id="verify" hidden>
+<p>Effacer la progression et rétablir les réglages par défaut ?</p>
+<button id="erase">Tout effacer</button> <button id="cancel">Annuler</button>
+</div>
+</section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const range = (a,b) => Array.from({length:b-a+1},(_,i)=>a+i);
+const limits = {11:12,12:12,15:10,20:9,25:9,50:9,75:8};
+const tables = Object.keys(limits).map(Number);
+const fact = (pack,a,b) => ({pack,a,b,id:[a,b].sort((x,y)=>x-y).join('-'),value:a*b});
+const facts = {
+  base:range(2,12).flatMap(a=>range(a,12).map(b=>fact('base',a,b))),
+  extra:Object.entries(limits).flatMap(([a,b])=>range(2,b).map(n=>fact('extra',+a,n)))
+    .filter(f=>f.a!==12 || f.b!==11)
+};
+const names = {base:'Tables de base',extra:'Tables remarquables',mix:'Mélange'};
+const types = ['précipitation','connaissance','fragile'];
+const fresh = () => ({
+  version:1,max:10,clock:true,sound:false,enabled:[11,12,25],
+  base:{sessions:0,record:0,items:{}},
+  extra:{sessions:0,record:0,items:{}},mix:{sessions:0,record:0}
+});
+const integer = (n,min,max) => Number.isSafeInteger(n) && n>=min && n<=max;
+function parse(raw){
+  const data=JSON.parse(raw), clean=fresh();
+  if(data?.version!==1 || ![10,12].includes(data.max) ||
+     typeof data.clock!=='boolean' || typeof data.sound!=='boolean' ||
+     !Array.isArray(data.enabled) || !data.enabled.every(n=>tables.includes(n))) throw Error();
+  Object.assign(clean,{max:data.max,clock:data.clock,sound:data.sound,enabled:[...new Set(data.enabled)]});
+  for(const p of ['base','extra']){
+    const source=data[p], target=clean[p];
+    if(!source || !integer(source.sessions,0,1e9) || !integer(source.record,0,1e9) ||
+       !source.items || typeof source.items!=='object' || Array.isArray(source.items)) throw Error();
+    Object.assign(target,{sessions:source.sessions,record:source.record});
+    for(const f of facts[p]){
+      if(!Object.hasOwn(source.items,f.id)) continue;
+      const item=source.items[f.id];
+      if(!item || !integer(item.box,1,5) || !Array.isArray(item.errors) ||
+         !item.errors.every(e=>types.includes(e))) throw Error();
+      target.items[f.id]={box:item.box,errors:item.errors.slice(-8)};
+    }
+  }
+  if(data.mix && integer(data.mix.sessions,0,1e9) && integer(data.mix.record,0,1e9)){
+    clean.mix={sessions:data.mix.sessions,record:data.mix.record};
+  }
+  return clean;
+}
+const storageKey='tables_v1';
+function notice(message){
+  $('notice').textContent=message;
+  $('notice').hidden=false;
+}
+let data=fresh(), run, audio;
+try{
+  const raw=localStorage.getItem(storageKey);
+  if(raw!==null) data=parse(raw);
+}catch{notice('La progression enregistrée est illisible ou inaccessible.');}
+function save(){
+  try{localStorage.setItem(storageKey,JSON.stringify(data));return true;}
+  catch{notice('La progression ne peut pas être enregistrée sur ce téléphone.');return false;}
+}
+const item = f => data[f.pack].items[f.id];
+const eligible = p => facts[p].filter(f=>p==='base' ? f.b<=data.max :
+  data.enabled.includes(f.a) || (f.a===11 && f.b===12 && data.enabled.includes(12)));
+const shuffle = list => {
+  for(let i=list.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [list[i],list[j]]=[list[j],list[i]];
+  }
+  return list;
+};
+function ordered(p,session){
+  const all=shuffle(eligible(p));
+  const due=all.filter(f=>item(f) && session%2**(item(f).box-1)===0)
+    .sort((a,b)=>item(a).box-item(b).box);
+  return [...due,...all.filter(f=>!item(f))];
+}
+const step = (prompt,value,after) => ({prompt,value,after});
+function strategy(f){
+  let a=f.b, m=f.a;
+  if(f.pack==='extra' && m===11 && a===12 && !data.enabled.includes(11) && data.enabled.includes(12)){
+    [a,m]=[m,a];
+  }
+  if(f.pack==='base'){
+    const order=[2,5,9,3,4,6,8,7,10,11,12];
+    m=order.find(n=>n===f.a || n===f.b);
+    a=m===f.a?f.b:f.a;
+  }
+  const n=f.value, x=a*10, y=a*2, z=a*5, h=a*100;
+  const ask=(k,message)=>step(`Combien font ${a} × ${k} ?`,a*k,message);
+  const add=(k,amount)=>ask(k,`Ajoute ${amount} à ${a*k}.`);
+  const make=(steps,expression)=>({steps,full:`${a} × ${m} = ${expression} = ${n}`});
+  switch(m){
+    case 2:return make([step(`Combien font ${a} + ${a} ?`,y,'Reprends ce résultat.')],`${a} + ${a}`);
+    case 3:return make([add(2,a)],`${y} + ${a}`);
+    case 4:return make([ask(2,`Double ${y}.`)],`${y} × 2`);
+    case 5:return make([ask(10,`Prends la moitié de ${x}.`)],`${x} ÷ 2`);
+    case 6:return make([add(5,a)],`${z} + ${a}`);
+    case 7:return make([ask(5,''),ask(2,`Additionne ${z} et ${y}.`)],`${z} + ${y}`);
+    case 8:return make([ask(4,`Double ${a*4}.`)],`${a*4} × 2`);
+    case 9:return make([ask(10,`Enlève ${a} à ${x}.`)],`${x} − ${a}`);
+    case 10:return make([step(`Quel nombre obtiens-tu en écrivant un zéro après ${a} ?`,x,'Reprends ce résultat.')],`${a} × (5 + 5)`);
+    case 11:return make([add(10,a)],`${x} + ${a}`);
+    case 12:return make([ask(10,''),ask(2,`Additionne ${x} et ${y}.`)],`${x} + ${y}`);
+    case 15:return make([ask(10,''),step(`Combien vaut la moitié de ${x} ?`,z,`Additionne ${x} et ${z}.`)],`${x} + ${z}`);
+    case 20:return make([ask(2,`Multiplie ${y} par 10.`)],`${y} × 10`);
+    case 25:return make([ask(100,''),step(`Combien vaut la moitié de ${h} ?`,h/2,`Divise encore ${h/2} par 2.`)],`${h} ÷ 2 ÷ 2`);
+    case 50:return make([ask(100,`Prends la moitié de ${h}.`)],`${h} ÷ 2`);
+    case 75:{
+      const quarter=step(`Combien font ${a} × 25 ?`,a*25,`Triple ${a*25}.`);
+      const support=item(fact('extra',25,a))?.box || 1;
+      const steps=support<3
+        ? [ask(100,''),{...quarter,prompt:`Divise ${h} par 2, puis encore par 2. Combien obtiens-tu ?`}]
+        : [quarter];
+      return make(steps,`${a} × 25 × 3 = ${a*25} × 3`);
+    }
+  }
+}
+function page(id){
+  for(const section of document.querySelectorAll('main > section')) section.hidden=section.id!==id;
+  $('nav').hidden=id==='play';
+  for(const button of $('nav').querySelectorAll('button')){
+    button.setAttribute('aria-pressed',String(button.dataset.page===id));
+  }
+  if(id==='home') home();
+  if(id==='progress') board();
+  if(id==='settings') settings();
+}
+function home(){
+  const p=$('pack').value;
+  $('personal').textContent=`Record de série : ${data[p].record}`+
+    (p==='mix' && !eligible('extra').length?' · Active une table remarquable dans les réglages.':'');
+  $('count').disabled=$('timed').disabled=p!=='base' && !eligible('extra').length;
+}
+function beep(good){
+  if(!data.sound) return;
+  try{
+    const Audio=window.AudioContext || window.webkitAudioContext;
+    audio ||= new Audio();
+    audio.resume().catch(()=>{});
+    const oscillator=audio.createOscillator(), gain=audio.createGain();
+    oscillator.frequency.value=good?660:320;
+    const now=audio.currentTime;
+    gain.gain.setValueAtTime(.07,now);
+    gain.gain.exponentialRampToValueAtTime(.001,now+.10);
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+    oscillator.start(now);
+    oscillator.stop(now+.11);
+  }catch{}
+}
+function anchor(){
+  const examples={25:'4 × 25 = 100',75:'4 × 75 = 300',50:'2 × 50 = 100'};
+  const options=[...new Set(data.enabled.map(n=>examples[n] ||
+    'Pour multiplier un nombre entier par 10, écris un zéro à sa droite.'))];
+  return shuffle(options)[0];
+}
+function start(mode){
+  if(run) return;
+  const p=$('pack').value, sequence={};
+  const pools=p==='mix'?['base','extra']:[p];
+  for(const pool of pools) sequence[pool]=ordered(pool,data[pool].sessions+1);
+  run={p,mode,sequence,positions:{base:0,extra:0},retries:[],used:new Set(),
+    counts:{base:0,extra:0},series:{base:0,extra:0},rows:[],
+    errors:Object.fromEntries(types.map(t=>[t,0])),streak:0,best:0,started:null};
+  page('play');
+  $('streak').textContent=`Série : 0 · Record : ${data[p].record}`;
+  $('hint').textContent='';
+  $('answer').textContent='';
+  if(sequence.extra?.length){
+    $('meter').textContent='Point d’appui';
+    $('prompt').textContent=anchor();
+    $('anchor').hidden=false;
+    $('keys').hidden=true;
+  }else begin();
+}
+function begin(){
+  $('anchor').hidden=true;
+  $('keys').hidden=false;
+  run.started=performance.now();
+  // Un compteur avance quand le paquet entre effectivement dans la séance.
+  if(run.p==='mix') data.mix.sessions++;
+  for(const p of Object.keys(run.sequence)){
+    if(run.sequence[p].length || run.p===p) data[p].sessions++;
+  }
+  save();
+  run.timer=setInterval(tick,200);
+  next();
+}
+const duration=ms=>`${Math.floor(ms/60000)} min ${String(Math.floor(ms/1000)%60).padStart(2,'0')} s`;
+function tick(){
+  if(!run || run.started===null) return;
+  const elapsed=performance.now()-run.started;
+  if(run.mode==='time' && elapsed>=300000){ finish(); return; }
+  const counter=run.mode==='count'
+    ? `Question ${run.rows.length+1} / 20`
+    : `Question ${run.rows.length+1}`;
+  $('meter').textContent=counter+(data.clock
+    ? ' · '+duration(run.mode==='time'?Math.ceil((300000-elapsed)/1000)*1000:elapsed):'');
+}
+function pick(){
+  const i=run.retries.findIndex(retry=>retry.at<=run.rows.length);
+  if(i>=0) return run.retries.splice(i,1)[0].f;
+  const preferred=run.p==='mix'
+    ? (run.counts.extra<Math.round((run.rows.length+1)*.3)?'extra':'base')
+    : run.p;
+  const other=preferred==='base'?'extra':'base';
+  for(const p of [preferred,other]){
+    const list=run.sequence[p];
+    if(!list?.length) continue;
+    // Un fait en attente de reprise reste hors de la rotation ordinaire.
+    for(let n=0;n<list.length;n++){
+      const f=list[run.positions[p]++%list.length];
+      if(!run.retries.some(retry=>retry.f===f)) return f;
+    }
+  }
+}
+function next(){
+  if(!run || (run.mode==='count' && run.rows.length===20)){finish();return;}
+  const f=pick();
+  if(!f){ finish(); return; }
+  let [a,b]=Math.random()<.5?[f.a,f.b]:[f.b,f.a];
+  run.f=f;
+  run.used.add(f.pack);
+  run.counts[f.pack]++;
+  run.question=`${a} × ${b}`;
+  run.inverse=`${b} × ${a}`;
+  run.assistance=strategy(f);
+  run.errorsHere=[];
+  run.recordedErrors=0;
+  run.pendingResolved=false;
+  run.index=0;
+  show('first',run.question+' = ?',run.rows.at(-1)?.feedback || '');
+  tick();
+}
+function show(phase,prompt,hint=''){
+  run.phase=phase;
+  run.since=performance.now();
+  run.entry='';
+  $('answer').textContent='—';
+  $('prompt').textContent=prompt;
+  $('hint').textContent=hint;
+}
+function error(type){
+  run.errors[type]++;
+  run.errorsHere.push(type);
+}
+function mistake(ms){
+  const type=ms<1500?'précipitation':'connaissance';
+  error(type);
+  const old=item(run.f);
+  data[run.f.pack].items[run.f.id]={box:1,errors:[...(old?.errors || []),type].slice(-8)};
+  run.recordedErrors++;
+  save();
+  beep(false);
+  run.streak=0;
+  run.series[run.f.pack]=0;
+  $('streak').textContent=`Série : 0 · Record : ${data[run.p].record}`;
+}
+function hintStep(){
+  show('hint',run.assistance.steps[run.index].prompt,'On décompose le calcul.');
+}
+function correction(){
+  show('copy',run.assistance.full,'Retape le résultat pour continuer.');
+}
+function submit(){
+  if(run.phase==='first'){
+    const ms=performance.now()-run.since;
+    const box=item(run.f)?.box || 1;
+    if(+run.entry===run.f.value){
+      if(ms>(run.f.pack==='base'?6000:10000)) error('fragile');
+      resolve(run.errorsHere.length?'slow':'fast');
+      return;
+    }
+    mistake(ms);
+    // Les deux orientations utilisent le même fait et la même boîte.
+    if(box>=3 && run.f.a!==run.f.b) show('inverse','Tu connais '+run.inverse+' ?','Essaie dans cet ordre.');
+    else hintStep();
+    return;
+  }
+  if(run.phase==='copy'){
+    if(+run.entry===run.f.value) resolve('failed');
+    else{mistake(performance.now()-run.since);correction();}
+    return;
+  }
+  if(run.phase==='hint'){
+    const step=run.assistance.steps[run.index];
+    if(+run.entry!==step.value){
+      mistake(performance.now()-run.since);
+      correction();
+    }else if(++run.index<run.assistance.steps.length) hintStep();
+    else show('again',run.question+' = ?',step.after);
+    return;
+  }
+  if(+run.entry===run.f.value){resolve('helped');return;}
+  mistake(performance.now()-run.since);
+  if(run.phase==='inverse') hintStep();
+  else correction();
+}
+function resolve(outcome){
+  const f=run.f, p=f.pack, old=item(f), first=outcome==='fast'||outcome==='slow';
+  const box=first?Math.min(5,(old?.box || 1)+(outcome==='fast'?1:0)):1;
+  data[p].items[f.id]={box,errors:[...(old?.errors || []),...run.errorsHere.slice(run.recordedErrors)].slice(-8)};
+  if(first){
+    run.best=Math.max(run.best,++run.streak);
+    data[p].record=Math.max(data[p].record,++run.series[p]);
+    if(run.p==='mix') data.mix.record=Math.max(data.mix.record,run.streak);
+  }
+  if(outcome==='failed'){
+    const at=run.rows.length+4+Math.floor(Math.random()*3);
+    run.retries.push({f,at});
+  }
+  const feedback={fast:'Bien joué.',slow:'C’est juste. Ce calcul reste à consolider.',
+    helped:'Tu as retrouvé le résultat.',failed:'On reprendra ce calcul.'};
+  run.pendingResolved=true;
+  run.rows.push({f,first,assistance:run.assistance.full,feedback:feedback[outcome]});
+  beep(outcome!=='failed');
+  save();
+  $('streak').textContent=`Série : ${run.streak} · Record : ${data[run.p].record}`;
+  next();
+}
+for(const key of ['1','2','3','4','5','6','7','8','9','Effacer','0','Valider']){
+  const button=document.createElement('button');
+  button.textContent=key;
+  if(key==='Valider') button.className='primary';
+  button.onclick=()=>{
+    if(!run || run.started===null) return;
+    tick();
+    if(!run) return;
+    if(key==='Valider'){
+      if(run.entry) submit();
+    }else{
+      if(key==='Effacer') run.entry=run.entry.slice(0,-1);
+      else if(run.entry.length<5) run.entry=run.entry==='0'?key:run.entry+key;
+      $('answer').textContent=run.entry||'—';
+    }
+  };
+  $('keys').append(button);
+}
+function paragraph(parent,message){
+  const p=document.createElement('p');
+  p.textContent=message;
+  parent.append(p);
+}
+function weakest(p){
+  const scores=new Map();
+  for(const row of run.rows.filter(r=>r.f.pack===p)){
+    const {a,b}=row.f;
+    const grouped=p==='base'?[...new Set([a,b])]:[a===11 && b===12 && !data.enabled.includes(11)?12:a];
+    for(const n of grouped){
+      const score=scores.get(n)||{n,miss:0,total:0};
+      score.total++;
+      if(!row.first) score.miss++;
+      scores.set(n,score);
+    }
+  }
+  return [...scores.values()].filter(s=>s.miss)
+    .sort((a,b)=>b.miss/b.total-a.miss/a.total || b.miss-a.miss || a.n-b.n)
+    .slice(0,3).map(s=>'×'+s.n).join(', ') || 'aucune erreur';
+}
+let report='';
+function finish(){
+  if(!run) return;
+  if(run.started===null){run=null;page('home');return;}
+  clearInterval(run.timer);
+  const elapsed=Math.min(performance.now()-run.started,run.mode==='time'?300000:Infinity);
+  if(run.f && run.errorsHere?.length && !run.pendingResolved){
+    run.rows.push({f:run.f,first:false,assistance:run.assistance.full});
+  }
+  const score=run.rows.filter(row=>row.first).length;
+  const missed=[...new Map(run.rows.filter(row=>!row.first).map(row=>
+    [row.f.pack+row.f.id,row])).values()];
+  const summary=$('summary');
+  summary.replaceChildren();
+  const overview=`${names[run.p]} · ${score}/${run.rows.length} justes du premier coup · ${duration(elapsed)} · Meilleure série : ${run.best}`;
+  paragraph(summary,overview);
+  if(!run.rows.length) paragraph(summary,'Aucun calcul terminé. Les boîtes en avance seront revues à leur prochaine échéance.');
+  const guidance={
+    précipitation:'Prends une seconde pour vérifier.',
+    connaissance:'Reprends les décompositions ci-dessous.',
+    fragile:'Refais ces calculs pour gagner en aisance.'
+  };
+  for(const t of types){
+    const n=run.errors[t];
+    paragraph(summary,t==='fragile'
+      ? `${n} réponse${n===1?'':'s'} fragile${n===1?'':'s'}.`+(n?' '+guidance[t]:'')
+      : `${n} erreur${n===1?'':'s'} de ${t}.`+(n?' '+guidance[t]:''));
+  }
+  const weak=[...run.used].map(p=>`${names[p]} : ${weakest(p)}`);
+  if(weak.length) paragraph(summary,'Tables à retravailler · '+weak.join(' / '));
+  if(missed.length){
+    const list=document.createElement('ul');
+    for(const row of missed){
+      const li=document.createElement('li');
+      li.textContent=`${names[row.f.pack]} · ${row.assistance}`;
+      list.append(li);
+    }
+    summary.append(list);
+  }
+  report=[`Enya — ${new Date().toLocaleDateString('fr-FR')}`,overview,
+    'Faits ratés : '+(missed.map(r=>`${r.f.a}×${r.f.b}${run.p==='mix'?(r.f.pack==='base'?' (base)':' (rem.)'):''}`).join(', ')||'aucun'),
+    ...(weak.length?['Tables à retravailler : '+weak.join(' / ')]:[])].join('\n');
+  run=null;
+  $('shareText').hidden=true;
+  $('shareStatus').textContent='';
+  page('results');
+}
+$('share').onclick=async()=>{
+  try{
+    if(navigator.share){await navigator.share({text:report});return;}
+  }catch(error){if(error.name==='AbortError') return;}
+  $('shareText').textContent=report;
+  $('shareText').hidden=false;
+  try{
+    await navigator.clipboard.writeText(report);
+    $('shareStatus').textContent='Bilan copié.';
+  }catch{$('shareStatus').textContent='Tu peux sélectionner et copier le bilan ci-dessous.';}
+};
+let tab='base';
+function board(){
+  $('detail').textContent='Touche une case pour voir son détail.';
+  const rows=tab==='base'?range(2,data.max):tables;
+  const columns=range(2,tab==='base'?data.max:12);
+  const table=document.createElement('table');
+  function head(text,scope){
+    const cell=document.createElement('th');
+    cell.scope=scope;
+    cell.textContent=text;
+    return cell;
+  }
+  const header=table.createTHead().insertRow();
+  header.append(head('×','col'),...columns.map(x=>head(x,'col')));
+  const body=table.createTBody();
+  for(const a of rows){
+    const row=body.insertRow();
+    row.append(head(a,'row'));
+    for(const b of columns){
+      const cell=row.insertCell();
+      const f=tab==='base'?fact(tab,a,b):facts.extra.find(f=>f.a===a && f.b===b ||
+        a===12 && b===11 && f.a===11 && f.b===12);
+      if(!f) continue;
+      const button=document.createElement('button'), saved=item(f);
+      button.dataset.box=saved?.box || 0;
+      button.textContent=f.value;
+      const label=`${a} × ${b} = ${f.value} · ${saved?'Boîte '+saved.box:'Jamais vu'}`;
+      button.setAttribute('aria-label',label);
+      button.onclick=()=>{$('detail').textContent=label+
+        (saved?.errors.length?' · Dernières difficultés : '+saved.errors.join(', '):'');};
+      cell.append(button);
+    }
+  }
+  $('board').replaceChildren(table);
+}
+$('tabs').onclick=event=>{
+  const p=event.target.dataset.pack;
+  if(!p) return;
+  tab=p;
+  for(const button of $('tabs').querySelectorAll('button')){
+    button.setAttribute('aria-pressed',String(button.dataset.pack===tab));
+  }
+  board();
+};
+function settings(){
+  $('max').value=data.max;
+  $('clock').checked=data.clock;
+  $('sound').checked=data.sound;
+  $('verify').hidden=true;
+  $('options').replaceChildren();
+  for(const n of tables){
+    const label=document.createElement('label'), input=document.createElement('input');
+    input.type='checkbox';
+    input.checked=data.enabled.includes(n);
+    input.onchange=()=>{
+      data.enabled=data.enabled.filter(table=>table!==n);
+      if(input.checked) data.enabled.push(n);
+      save();
+    };
+    label.append(input,'×'+n);
+    $('options').append(label);
+  }
+}
+for(const id of ['max','clock','sound']){
+  $(id).onchange=()=>{
+    data[id]=id==='max'?+$(id).value:$(id).checked;
+    save();
+  };
+}
+$('export').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='progression-enya.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const file=$('file').files[0];
+  $('file').value='';
+  if(!file) return;
+  try{
+    if(file.size>1000000) throw Error();
+    const imported=parse(await file.text());
+    if(run || $('settings').hidden) return;
+    data=imported;
+    $('settingsStatus').textContent=save()?'Progression importée.':'Progression importée pour cette ouverture.';
+    settings();
+  }catch{$('settingsStatus').textContent='Ce fichier ne contient pas une progression valide.';}
+};
+$('reset').onclick=()=>{$('verify').hidden=false;$('cancel').focus();};
+$('cancel').onclick=()=>{$('verify').hidden=true;$('reset').focus();};
+$('erase').onclick=()=>{
+  data=fresh();
+  $('settingsStatus').textContent=save()?'Progression réinitialisée.':'Progression réinitialisée pour cette ouverture.';
+  settings();
+  $('reset').focus();
+};
+$('nav').onclick=event=>{if(event.target.dataset.page) page(event.target.dataset.page);};
+$('pack').onchange=home;
+$('count').onclick=()=>start('count');
+$('timed').onclick=()=>start('time');
+$('stop').onclick=finish;
+$('anchor').onclick=begin;
+home();
+if('serviceWorker' in navigator && location.protocol!=='file:'){
+  navigator.serviceWorker.register('./sw.js').catch(()=>{
+    notice('Le mode hors connexion n’a pas pu être préparé.');
+  });
+}
+</script>
+</html>

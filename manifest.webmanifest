@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Les tables d’Enya",
+  "short_name": "Tables Enya",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#254b70",
+  "background_color": "#eef4fa",
+  "icons": [
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
