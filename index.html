@@ -40,6 +40,13 @@ td button[data-box="5"]{color:#fff}
 [data-box="0"]{background:#dbe1e9}[data-box="1"]{background:#f5aaaa}
 [data-box="2"]{background:#ffc583}[data-box="3"]{background:#ffea8b}
 [data-box="4"]{background:#b7e49f}[data-box="5"]{background:#246344}
+.fraction{display:inline-flex;vertical-align:middle;flex-direction:column;text-align:center;line-height:1.15;margin-inline:.18em}
+.fraction span:first-child{border-bottom:2px solid currentColor;padding:0 .2em .12em}
+.fraction span:last-child{padding-top:.12em}
+#note{display:block;font-size:2rem;font-weight:700;margin-bottom:8px}
+#historyList{display:grid;gap:6px}
+#historyList button{text-align:left}
+#historyList small{display:block;margin-top:3px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 </style>
 <main>
@@ -53,6 +60,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 <h1>Les tables d’Enya</h1>
 <label>Paquet <select id="pack"><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option></select></label>
 <p id="personal"></p>
+<p id="lastScore"></p>
+<button id="lastResult" hidden>Revoir mon dernier bilan</button>
 <div class="row">
 <button class="primary" id="count">20 questions</button>
 <button class="primary" id="timed">5 minutes</button>
@@ -70,20 +79,34 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 </section>
 <section id="results" hidden>
 <h2>Bilan de la séance</h2>
+<strong id="note"></strong>
 <div id="summary"></div>
+<div class="row"><button id="seeHistory">Voir mon historique</button></div>
 <button id="share" class="primary">Envoyer mon bilan</button>
 <p id="shareStatus" role="status"></p>
 <pre id="shareText" hidden></pre>
 </section>
 <section id="progress" hidden>
 <h2>Progression</h2>
+<div class="row" id="progressViews">
+<button data-view="history" aria-pressed="true">Historique</button>
+<button data-view="grid" aria-pressed="false">Grille des tables</button>
+</div>
+<div id="historyView">
+<label>Paquet <select id="historyPack"><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option></select></label>
+<p id="trend"></p>
+<div id="historyList"></div>
+</div>
+<div id="gridView" hidden>
 <div class="row" id="tabs">
 <button data-pack="base" aria-pressed="true">Tables de base</button>
 <button data-pack="extra" aria-pressed="false">Remarquables</button>
 </div>
 <p class="legend"><span data-box="0">Jamais vu</span><span data-box="1">1</span><span data-box="2">2</span><span data-box="3">3</span><span data-box="4">4</span><span data-box="5">5</span></p>
+<p id="mastery"></p>
 <p id="detail" role="status">Touche une case pour voir son détail.</p>
 <div id="board" tabindex="0" aria-label="Grille défilante des produits"></div>
+</div>
 </section>
 <section id="settings" hidden>
 <h2>Réglages</h2>
@@ -119,7 +142,7 @@ const facts = {
 const names = {base:'Tables de base',extra:'Tables remarquables',mix:'Mélange'};
 const types = ['précipitation','connaissance','fragile'];
 const fresh = () => ({
-  version:1,max:10,clock:true,sound:false,enabled:[11,12,25],
+  version:1,max:10,clock:true,sound:false,enabled:[11,12,25],history:[],
   base:{sessions:0,record:0,items:{}},
   extra:{sessions:0,record:0,items:{}},mix:{sessions:0,record:0}
 });
@@ -146,7 +169,20 @@ function parse(raw){
   if(data.mix && integer(data.mix.sessions,0,1e9) && integer(data.mix.record,0,1e9)){
     clean.mix={sessions:data.mix.sessions,record:data.mix.record};
   }
+  if(Array.isArray(data.history)){
+    clean.history=data.history.filter(validSession).slice(0,90);
+  }
   return clean;
+}
+function validSession(entry){
+  return entry && Object.hasOwn(names,entry.pack) && ['count','time'].includes(entry.mode) &&
+    integer(entry.date,1,8640000000000000) && integer(entry.total,1,1e9) &&
+    integer(entry.score,0,entry.total) && integer(entry.average,0,1e12) &&
+    Array.isArray(entry.details) && entry.details.length<=12 &&
+    entry.details.every(line=>typeof line==='string' && line.length<=5000) &&
+    Array.isArray(entry.missed) && entry.missed.length<=127*6 &&
+    entry.missed.every(line=>typeof line==='string' && line.length<=250) &&
+    typeof entry.report==='string' && entry.report.length<=60000;
 }
 const storageKey='tables_v1';
 function notice(message){
@@ -226,13 +262,17 @@ function page(id){
     button.setAttribute('aria-pressed',String(button.dataset.page===id));
   }
   if(id==='home') home();
-  if(id==='progress') board();
+  if(id==='progress') renderProgress();
   if(id==='settings') settings();
 }
 function home(){
   const p=$('pack').value;
   $('personal').textContent=`Record de série : ${data[p].record}`+
     (p==='mix' && !eligible('extra').length?' · Active une table remarquable dans les réglages.':'');
+  const last=data.history.find(entry=>entry.pack===p);
+  $('lastResult').hidden=!last;
+  $('lastResult').onclick=()=>openResult(last);
+  $('lastScore').textContent=last?`Dernière note : ${grade(last)} · ${last.score}/${last.total} sans aide`:'';
   $('count').disabled=$('timed').disabled=p!=='base' && !eligible('extra').length;
 }
 function beep(good){
@@ -307,12 +347,16 @@ function exercise(f,type,reverse){
   const product=f.value;
   const relation=`${a} × ${b} = ${product}`;
   if(type==='missing'){
+    if(Math.random()<1/3){
+      return {type,prompt:`X ÷ ${a} = ${b}`,fraction:['X',a,b],answer:product,
+        relation,bridge:`X = ${a} × ${b}`,solution:`X = ${product}`};
+    }
     const left=Math.random()<.5;
-    return {type,prompt:left?`? × ${a} = ${product}`:`${a} × ? = ${product}`,
-      answer:b,relation,bridge:`${product} ÷ ${a} = ?`,solution:relation};
+    return {type,prompt:left?`X × ${a} = ${product}`:`${a} × X = ${product}`,
+      answer:b,relation,bridge:`X = ${product} ÷ ${a}`,solution:`X = ${b}`};
   }
   if(type==='division'){
-    return {type,prompt:`${product} ÷ ${a} = ?`,answer:b,relation,bridge:`${a} × ? = ${product}`,
+    return {type,prompt:`${product} ÷ ${a} = ?`,answer:b,relation,bridge:`${a} × X = ${product}`,fraction:Math.random()<.5?[product,a,"?"]:null,
       solution:`${product} ÷ ${a} = ${b}`};
   }
   return {type,prompt:`${a} × ${b} = ?`,answer:product,relation,
@@ -358,8 +402,24 @@ function show(phase,prompt,hint=''){
   run.phase=phase;
   run.since=performance.now();
   run.entry='';
-  $('answer').textContent='—';
-  $('prompt').textContent=prompt;
+  $('answer').textContent=run.exercise?.type==='missing'?'X = —':'—';
+  const display=$('prompt');
+  display.textContent=prompt;
+  const fraction=run.exercise?.fraction;
+  if(fraction && (phase==='first' || phase==='again')){
+    const [numerator,denominator,result]=fraction;
+    const stack=document.createElement('span');
+    stack.className='fraction';
+    stack.setAttribute('aria-hidden','true');
+    for(const value of [numerator,denominator]){
+      const line=document.createElement('span');
+      line.textContent=value;
+      stack.append(line);
+    }
+    display.textContent='';
+    display.setAttribute('aria-label',prompt);
+    display.append(stack,' = '+result);
+  }else display.removeAttribute('aria-label');
   $('hint').textContent=hint;
 }
 function error(type){
@@ -459,7 +519,7 @@ for(const key of ['1','2','3','4','5','6','7','8','9','Effacer','0','Valider']){
     }else{
       if(key==='Effacer') run.entry=run.entry.slice(0,-1);
       else if(run.entry.length<5) run.entry=run.entry==='0'?key:run.entry+key;
-      $('answer').textContent=run.entry||'—';
+      $('answer').textContent=(run.exercise.type==='missing'?'X = ':'')+(run.entry||'—');
     }
   };
   $('keys').append(button);
@@ -498,21 +558,22 @@ function finish(){
   const score=run.rows.filter(row=>row.first).length;
   const missed=[...new Map(run.rows.filter(row=>!row.first).map(row=>
     [row.f.pack+row.exercise.prompt,row])).values()];
-  const summary=$('summary');
-  summary.replaceChildren();
+  const details=[];
+  const add=message=>details.push(message);
+  const entry={pack:run.p,mode:run.mode,date:Date.now(),score,total:run.rows.length,average:0,details};
   const overview=`${names[run.p]} · ${score}/${run.rows.length} justes du premier coup · ${duration(elapsed)} · Meilleure série : ${run.best}`;
-  paragraph(summary,overview);
+  add(overview);
   const assisted=run.rows.filter(row=>row.outcome==='helped').length;
   const corrected=run.rows.filter(row=>row.outcome==='failed').length;
   const unfinished=run.rows.filter(row=>row.outcome==='unfinished').length;
   if(run.rows.length){
-    paragraph(summary,`Avec aide : ${assisted} · Correction recopiée : ${corrected}`+
+    add(`Avec aide : ${assisted} · Correction recopiée : ${corrected}`+
       (unfinished?` · En cours d’aide à la fin : ${unfinished}`:''));
     const total=run.rows.reduce((sum,row)=>sum+row.ms,0);
-    const average=(total/run.rows.length/1000).toLocaleString('fr-FR',{maximumFractionDigits:1});
-    paragraph(summary,`Temps moyen avant la première réponse : ${average} s.`);
+    entry.average=Math.round(total/run.rows.length);
+    add(`Temps moyen avant la première réponse : ${seconds(entry.average)} s.`);
   }
-  if(!run.rows.length) paragraph(summary,'Aucun calcul terminé. Les boîtes en avance seront revues à leur prochaine échéance.');
+  if(!run.rows.length) add('Aucun calcul terminé. Les boîtes en avance seront revues à leur prochaine échéance.');
   const guidance={
     précipitation:'Prends une seconde pour vérifier.',
     connaissance:'Reprends les décompositions ci-dessous.',
@@ -520,30 +581,92 @@ function finish(){
   };
   for(const t of types){
     const n=run.errors[t];
-    paragraph(summary,t==='fragile'
+    add(t==='fragile'
       ? `${n} réponse${n===1?'':'s'} fragile${n===1?'':'s'}.`+(n?' '+guidance[t]:'')
       : `${n} erreur${n===1?'':'s'} de ${t}.`+(n?' '+guidance[t]:''));
   }
   const weak=[...run.used].map(p=>`${names[p]} : ${weakest(p)}`);
-  if(weak.length) paragraph(summary,'Tables à retravailler · '+weak.join(' / '));
-  if(missed.length){
+  if(weak.length) add('Tables à retravailler · '+weak.join(' / '));
+  entry.missed=missed.slice(0,300).map(row=>row.exercise.prompt+' · '+
+    (row.exercise.type==='product'?'':row.exercise.solution+' · ')+row.assistance);
+  entry.report=[`Enya — ${dateLabel(entry)}`,entry.total?'Note : '+grade(entry):'Séance sans note',overview,
+    'Faits ratés : '+(missed.slice(0,15).map(r=>r.exercise.prompt).join(', ')||'aucun')+
+      (missed.length>15?` (+ ${missed.length-15})`:''),
+    ...(weak.length?['Tables à retravailler : '+weak.join(' / ')]:[])].join('\n');
+  if(entry.total){
+    const samePack=[entry,...data.history.filter(saved=>saved.pack===entry.pack)].slice(0,30);
+    data.history=[...samePack,...data.history.filter(saved=>saved.pack!==entry.pack)]
+      .sort((a,b)=>b.date-a.date);
+    save();
+  }
+  run=null;
+  openResult(entry);
+}
+const seconds=ms=>(ms/1000).toLocaleString('fr-FR',{maximumFractionDigits:1});
+const dateLabel=entry=>new Date(entry.date).toLocaleDateString('fr-FR');
+const grade=entry=>(20*entry.score/entry.total).toLocaleString('fr-FR',{maximumFractionDigits:1})+' / 20';
+function openResult(entry){
+  $('note').textContent=entry.total?'Note : '+grade(entry):'Séance sans note';
+  const summary=$('summary');
+  summary.replaceChildren();
+  for(const line of entry.details) paragraph(summary,line);
+  if(entry.missed.length){
     const list=document.createElement('ul');
-    for(const row of missed){
+    for(const line of entry.missed){
       const li=document.createElement('li');
-      li.textContent=row.exercise.prompt+' · '+(row.exercise.type==='division'
-        ? row.exercise.solution+' · ' : '')+row.assistance;
+      li.textContent=line;
       list.append(li);
     }
     summary.append(list);
   }
-  report=[`Enya — ${new Date().toLocaleDateString('fr-FR')}`,overview,
-    'Faits ratés : '+(missed.map(r=>`${r.exercise.prompt}${run.p==='mix'?(r.f.pack==='base'?' (base)':' (rem.)'):''}`).join(', ')||'aucun'),
-    ...(weak.length?['Tables à retravailler : '+weak.join(' / ')]:[])].join('\n');
-  run=null;
+  report=entry.report;
+  $('seeHistory').onclick=()=>{
+    $('historyPack').value=entry.pack;
+    progressView='history';
+    page('progress');
+  };
   $('shareText').hidden=true;
   $('shareStatus').textContent='';
   page('results');
 }
+let progressView='history';
+function renderProgress(){
+  for(const button of $('progressViews').querySelectorAll('button')){
+    button.setAttribute('aria-pressed',String(button.dataset.view===progressView));
+  }
+  $('gridView').hidden=progressView!=='grid';
+  $('historyView').hidden=progressView!=='history';
+  if(progressView==='grid'){board();return;}
+  const entries=data.history.filter(entry=>entry.pack===($('historyPack').value||'base'));
+  const [latest]=entries;
+  const trend=$('trend');
+  const list=$('historyList');
+  list.replaceChildren();
+  if(!latest){
+    trend.textContent='Les prochains bilans apparaîtront ici après la première séance notée.';
+    return;
+  }
+  const previous=entries.slice(1).find(entry=>entry.mode===latest.mode &&
+    (entry.mode==='time'||entry.total===latest.total));
+  trend.textContent=previous
+    ? `Deux dernières séances comparables : ${grade(previous)} → ${grade(latest)}. Temps moyen : ${seconds(previous.average)} s → ${seconds(latest.average)} s.`
+    : 'Il faut deux séances comparables pour afficher l’évolution.';
+  for(const entry of entries){
+    const button=document.createElement('button'), meta=document.createElement('small');
+    button.textContent=`${dateLabel(entry)} · ${grade(entry)}`;
+    meta.textContent=`${entry.mode==='time'?'Mode 5 minutes':'Mode 20 questions'} · ${entry.score}/${entry.total} sans aide · ${seconds(entry.average)} s en moyenne`;
+    button.append(meta);
+    button.onclick=()=>openResult(entry);
+    list.append(button);
+  }
+}
+$('historyPack').value='base';
+$('historyPack').onchange=renderProgress;
+$('progressViews').onclick=event=>{
+  if(!event.target.dataset.view) return;
+  progressView=event.target.dataset.view;
+  renderProgress();
+};
 $('share').onclick=async()=>{
   try{
     if(navigator.share){await navigator.share({text:report});return;}
@@ -558,6 +681,10 @@ $('share').onclick=async()=>{
 let tab='base';
 function board(){
   $('detail').textContent='Touche une case pour voir son détail.';
+  const active=eligible(tab);
+  const counts=Array(6).fill(0);
+  for(const f of active) counts[item(f)?.box||0]++;
+  $('mastery').textContent=`${active.length-counts[0]}/${active.length} calculs travaillés · ${counts[4]+counts[5]} aux niveaux 4 ou 5.`;
   const rows=tab==='base'?range(2,data.max):tables;
   const columns=range(2,tab==='base'?data.max:12);
   const table=document.createElement('table');
@@ -638,7 +765,7 @@ $('file').onchange=async()=>{
   $('file').value='';
   if(!file) return;
   try{
-    if(file.size>1000000) throw Error();
+    if(file.size>16000000) throw Error();
     const imported=parse(await file.text());
     if(run || $('settings').hidden) return;
     data=imported;
