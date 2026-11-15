@@ -1,7 +1,7 @@
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 4;
 const PREFIX = 'tables-enya:' + self.registration.scope + ':';
 const CACHE = PREFIX + CACHE_VERSION;
-const FILES = ['./index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const FILES = ['./index.html', './tables.js', './mental.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

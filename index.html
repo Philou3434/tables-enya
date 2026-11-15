@@ -6,13 +6,24 @@
 <meta name="theme-color" content="#254b70">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<title>Les tables d’Enya</title>
+<title>Calcul mental</title>
 <style>
 :root{color-scheme:light dark;--bg:#eef4fa;--card:#fff;--ink:#17334d;--accent:#254b70;--edge:#b9cadd}
 @media(prefers-color-scheme:dark){
 :root{--bg:#112232;--card:#1a3249;--ink:#edf5ff;--accent:#315f89;--edge:#708ba5}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem system-ui,sans-serif}
+.activities{display:grid;gap:12px}
+@media(min-width:540px){.activities{grid-template-columns:1.35fr 1fr}}
+.activity{min-width:0;border:1px solid var(--edge);border-radius:12px;padding:11px}
+input:not([type=checkbox]){max-width:100%;min-width:0;min-height:44px;font:inherit;padding:6px}
+#customNumber{width:8rem}
+summary{padding:8px 0;cursor:pointer}
+.playHead{justify-content:space-between;align-items:center}
+.playHead p{margin:0}
+.questionZone{max-height:30dvh;overflow:auto;overflow-wrap:anywhere}
+#skip{width:100%;margin-top:6px}
+@media(max-height:650px){#keys button{min-height:44px}.questionZone{max-height:23dvh}}
 main{max-width:36rem;margin:auto;padding:12px 12px max(12px,env(safe-area-inset-bottom))}
 section{background:var(--card);border-radius:16px;padding:12px;margin-top:10px}
 h1,h2,p{margin:0 0 10px}
@@ -57,8 +68,27 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 </nav>
 <p id="notice" role="status" hidden></p>
 <section id="home">
-<h1>Les tables d’Enya</h1>
-<label>Paquet <select id="pack"><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option></select></label>
+<h1>Calcul mental</h1>
+<label>Profil <select id="profiles"></select></label>
+<form id="profileForm" hidden>
+<label for="profileName">Prénom du nouveau profil</label>
+<div class="row"><input id="profileName" autocomplete="off" maxlength="30" required><button>Créer</button></div>
+<p id="profileStatus" role="status"></p>
+</form>
+<div class="activities">
+<div class="activity">
+<h2>Tables</h2>
+<label>Paquet <select id="pack"><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option><option value="custom">Mes tables</option></select></label>
+<details id="customPanel">
+<summary>Mes tables</summary>
+<form id="customForm">
+<label for="customNumber">Numéro de table (1 à 9 999)</label>
+<div class="row"><input id="customNumber" type="number" min="1" max="9999" inputmode="numeric" required><button>Ajouter</button></div>
+</form>
+<label>Multiplicateurs <select id="customMax"><option value="10">1 à 10</option><option value="12">1 à 12</option></select></label>
+<div id="customChoices" class="row"></div>
+<p id="customStatus" role="status"></p>
+</details>
 <p id="personal"></p>
 <p id="lastScore"></p>
 <button id="lastResult" hidden>Revoir mon dernier bilan</button>
@@ -66,16 +96,23 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 <button class="primary" id="count">20 questions</button>
 <button class="primary" id="timed">5 minutes</button>
 </div>
+</div>
+<div class="activity">
+<h2>Défi mental</h2>
+<p>Deux minutes de calculs, d’astuces et de problèmes du quotidien.</p>
+<button class="primary" id="mentalStart">Lancer le défi</button>
+</div>
+</div>
 </section>
 <section id="play" hidden>
-<div class="row"><button id="stop">Terminer</button></div>
-<p id="meter"></p>
+<div class="row playHead"><p id="meter"></p><button id="stop">Terminer</button></div>
 <p id="streak"></p>
-<p id="prompt" aria-live="polite"></p>
-<p id="hint" aria-live="polite"></p>
+<div class="questionZone"><p id="prompt" aria-live="polite"></p>
+<p id="hint" aria-live="polite"></p></div>
 <output id="answer" aria-label="Réponse"></output>
 <button id="anchor" class="primary" hidden>J’ai lu, commencer</button>
 <div id="keys" aria-label="Clavier numérique"></div>
+<button id="skip" hidden>Passer cette question</button>
 </section>
 <section id="results" hidden>
 <h2>Bilan de la séance</h2>
@@ -87,13 +124,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 <pre id="shareText" hidden></pre>
 </section>
 <section id="progress" hidden>
-<h2>Progression</h2>
+<h2 id="progressTitle">Progression</h2>
 <div class="row" id="progressViews">
 <button data-view="history" aria-pressed="true">Historique</button>
 <button data-view="grid" aria-pressed="false">Grille des tables</button>
 </div>
 <div id="historyView">
-<label>Paquet <select id="historyPack"><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option></select></label>
+<label>Paquet <select id="historyPack"><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option><option value="custom">Mes tables</option><option value="mental">Défi mental</option></select></label>
 <p id="trend"></p>
 <div id="historyList"></div>
 </div>
@@ -101,6 +138,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 <div class="row" id="tabs">
 <button data-pack="base" aria-pressed="true">Tables de base</button>
 <button data-pack="extra" aria-pressed="false">Remarquables</button>
+<button data-pack="custom" aria-pressed="false">Mes tables</button>
 </div>
 <p class="legend"><span data-box="0">Jamais vu</span><span data-box="1">1</span><span data-box="2">2</span><span data-box="3">3</span><span data-box="4">4</span><span data-box="5">5</span></p>
 <p id="mastery"></p>
@@ -109,7 +147,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 </div>
 </section>
 <section id="settings" hidden>
-<h2>Réglages</h2>
+<h2 id="settingsTitle">Réglages</h2>
 <label>Table maximale <select id="max"><option>10</option><option>12</option></select></label>
 <label><input id="clock" type="checkbox"> Afficher le chrono</label>
 <label><input id="sound" type="checkbox"> Activer les sons</label>
@@ -122,29 +160,23 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 <button id="reset">Réinitialiser</button>
 </div>
 <div id="verify" hidden>
-<p>Effacer la progression et rétablir les réglages par défaut ?</p>
+<p>Effacer la progression du profil actif et rétablir ses réglages par défaut ?</p>
 <button id="erase">Tout effacer</button> <button id="cancel">Annuler</button>
 </div>
 </section>
 </main>
+<script src="./tables.js"></script>
+<script src="./mental.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const range = (a,b) => Array.from({length:b-a+1},(_,i)=>a+i);
-const limits = {11:12,12:12,15:10,20:9,25:9,50:9,75:8};
-const tables = Object.keys(limits).map(Number);
-const fact = (pack,a,b) => ({pack,a,b,id:[a,b].sort((x,y)=>x-y).join('-'),value:a*b});
-const facts = {
-  base:range(2,12).flatMap(a=>range(a,12).map(b=>fact('base',a,b))),
-  extra:Object.entries(limits).flatMap(([a,b])=>range(2,b).map(n=>fact('extra',+a,n)))
-    .filter(f=>f.a!==12 || f.b!==11)
-};
-const names = {base:'Tables de base',extra:'Tables remarquables',mix:'Mélange'};
+const names = {base:'Tables de base',extra:'Tables remarquables',mix:'Mélange',custom:'Mes tables',mental:'Défi mental'};
 const types = ['précipitation','connaissance','fragile'];
 const fresh = () => ({
   version:1,max:10,clock:true,sound:false,enabled:[11,12,25],history:[],
   base:{sessions:0,record:0,items:{}},
-  extra:{sessions:0,record:0,items:{}},mix:{sessions:0,record:0}
+  extra:{sessions:0,record:0,items:{}},mix:{sessions:0,record:0},
+  custom:{sessions:0,record:0,items:{},max:10,tables:[],selected:[]}
 });
 const integer = (n,min,max) => Number.isSafeInteger(n) && n>=min && n<=max;
 function parse(raw){
@@ -153,12 +185,20 @@ function parse(raw){
      typeof data.clock!=='boolean' || typeof data.sound!=='boolean' ||
      !Array.isArray(data.enabled) || !data.enabled.every(n=>tables.includes(n))) throw Error();
   Object.assign(clean,{max:data.max,clock:data.clock,sound:data.sound,enabled:[...new Set(data.enabled)]});
-  for(const p of ['base','extra']){
+  if(data.custom){
+    const custom=data.custom;
+    if(![10,12].includes(custom.max) || !Array.isArray(custom.tables) ||
+       !custom.tables.every(n=>integer(n,1,9999)) || !Array.isArray(custom.selected)) throw Error();
+    const list=[...new Set(custom.tables)];
+    Object.assign(clean.custom,{max:custom.max,tables:list,
+      selected:[...new Set(custom.selected.filter(n=>list.includes(n)))]});
+  }
+  for(const p of ['base','extra',...(data.custom?['custom']:[])]){
     const source=data[p], target=clean[p];
     if(!source || !integer(source.sessions,0,1e9) || !integer(source.record,0,1e9) ||
        !source.items || typeof source.items!=='object' || Array.isArray(source.items)) throw Error();
     Object.assign(target,{sessions:source.sessions,record:source.record});
-    for(const f of facts[p]){
+    for(const f of p==='custom'?customFacts(clean.custom.tables,12):facts[p]){
       if(!Object.hasOwn(source.items,f.id)) continue;
       const item=source.items[f.id];
       if(!item || !integer(item.box,1,5) || !Array.isArray(item.errors) ||
@@ -170,18 +210,32 @@ function parse(raw){
     clean.mix={sessions:data.mix.sessions,record:data.mix.record};
   }
   if(Array.isArray(data.history)){
-    clean.history=data.history.filter(validSession).slice(0,90);
+    clean.history=data.history.filter(validSession).slice(0,150);
   }
   return clean;
 }
+function customFacts(list,max){
+  const unique=new Map();
+  for(const a of list){
+    for(const b of range(1,max)){
+      const f=fact('custom',a,b);
+      if(!unique.has(f.id)) unique.set(f.id,f);
+    }
+  }
+  return [...unique.values()];
+}
 function validSession(entry){
-  return entry && Object.hasOwn(names,entry.pack) && ['count','time'].includes(entry.mode) &&
+  if(entry && (entry.pack==='mental')!==(entry.mode==='challenge')) return false;
+  if(entry?.pack==='mental' && (!integer(entry.elapsed,0,120000) ||
+    !integer(entry.skipped,0,entry.total-entry.score) ||
+    !integer(entry.problems,0,entry.score) || !integer(entry.level,0,2))) return false;
+  return entry && Object.hasOwn(names,entry.pack) && ['count','time','challenge'].includes(entry.mode) &&
     integer(entry.date,1,8640000000000000) && integer(entry.total,1,1e9) &&
     integer(entry.score,0,entry.total) && integer(entry.average,0,1e12) &&
     Array.isArray(entry.details) && entry.details.length<=12 &&
     entry.details.every(line=>typeof line==='string' && line.length<=5000) &&
     Array.isArray(entry.missed) && entry.missed.length<=127*6 &&
-    entry.missed.every(line=>typeof line==='string' && line.length<=250) &&
+    entry.missed.every(line=>typeof line==='string' && line.length<=450) &&
     typeof entry.report==='string' && entry.report.length<=60000;
 }
 const storageKey='tables_v1';
@@ -189,17 +243,32 @@ function notice(message){
   $('notice').textContent=message;
   $('notice').hidden=false;
 }
-let data=fresh(), run, audio;
+const profileKey='tables_profiles_v1';
+const initialProfiles=[{id:'enya',name:'Enya'},{id:'camilo',name:'Camilo'},{id:'orouf',name:'Orouf'}];
+let profiles=initialProfiles.slice(), activeProfile=profiles[0], data=fresh(), run, audio;
+const profileStorage=profile=>profile.id==='enya'?storageKey:storageKey+'_'+profile.id;
+function loadProfile(){
+  try{
+    const raw=localStorage.getItem(profileStorage(activeProfile));
+    return raw===null?fresh():parse(raw);
+  }catch{notice('La progression enregistrée est illisible ou inaccessible.');return fresh();}
+}
 try{
-  const raw=localStorage.getItem(storageKey);
-  if(raw!==null) data=parse(raw);
-}catch{notice('La progression enregistrée est illisible ou inaccessible.');}
+  const saved=JSON.parse(localStorage.getItem(profileKey));
+  if(saved && Array.isArray(saved.profiles)){
+    const added=saved.profiles.filter(p=>p && /^p-[a-z0-9-]+$/.test(p.id) &&
+      typeof p.name==='string' && p.name.trim() && p.name.length<=30);
+    profiles=[...initialProfiles,...new Map(added.map(p=>[p.id,p])).values()];
+    activeProfile=profiles.find(p=>p.id===saved.active)||profiles[0];
+  }
+}catch{notice('Les profils enregistrés sont illisibles ou inaccessibles.');}
+data=loadProfile();
 function save(){
-  try{localStorage.setItem(storageKey,JSON.stringify(data));return true;}
+  try{localStorage.setItem(profileStorage(activeProfile),JSON.stringify(data));return true;}
   catch{notice('La progression ne peut pas être enregistrée sur ce téléphone.');return false;}
 }
 const item = f => data[f.pack].items[f.id];
-const eligible = p => facts[p].filter(f=>p==='base' ? f.b<=data.max :
+const eligible = p => p==='custom'?customFacts(data.custom.selected,data.custom.max):facts[p].filter(f=>p==='base' ? f.b<=data.max :
   data.enabled.includes(f.a) || (f.a===11 && f.b===12 && data.enabled.includes(12)));
 const shuffle = list => {
   for(let i=list.length-1;i>0;i--){
@@ -214,47 +283,6 @@ function ordered(p,session){
     .sort((a,b)=>item(a).box-item(b).box);
   return [...due,...all.filter(f=>!item(f))];
 }
-const step = (prompt,value,after) => ({prompt,value,after});
-function strategy(f){
-  let a=f.b, m=f.a;
-  if(f.pack==='extra' && m===11 && a===12 && !data.enabled.includes(11) && data.enabled.includes(12)){
-    [a,m]=[m,a];
-  }
-  if(f.pack==='base'){
-    const order=[2,5,9,3,4,6,8,7,10,11,12];
-    m=order.find(n=>n===f.a || n===f.b);
-    a=m===f.a?f.b:f.a;
-  }
-  const n=f.value, x=a*10, y=a*2, z=a*5, h=a*100;
-  const ask=(k,message)=>step(`Combien font ${a} × ${k} ?`,a*k,message);
-  const add=(k,amount)=>ask(k,`Ajoute ${amount} à ${a*k}.`);
-  const make=(steps,expression)=>({steps,full:`${a} × ${m} = ${expression} = ${n}`});
-  switch(m){
-    case 2:return make([step(`Combien font ${a} + ${a} ?`,y,'Reprends ce résultat.')],`${a} + ${a}`);
-    case 3:return make([add(2,a)],`${y} + ${a}`);
-    case 4:return make([ask(2,`Double ${y}.`)],`${y} × 2`);
-    case 5:return make([ask(10,`Prends la moitié de ${x}.`)],`${x} ÷ 2`);
-    case 6:return make([add(5,a)],`${z} + ${a}`);
-    case 7:return make([ask(5,''),ask(2,`Additionne ${z} et ${y}.`)],`${z} + ${y}`);
-    case 8:return make([ask(4,`Double ${a*4}.`)],`${a*4} × 2`);
-    case 9:return make([ask(10,`Enlève ${a} à ${x}.`)],`${x} − ${a}`);
-    case 10:return make([step(`Quel nombre obtiens-tu en écrivant un zéro après ${a} ?`,x,'Reprends ce résultat.')],`${a} × (5 + 5)`);
-    case 11:return make([add(10,a)],`${x} + ${a}`);
-    case 12:return make([ask(10,''),ask(2,`Additionne ${x} et ${y}.`)],`${x} + ${y}`);
-    case 15:return make([ask(10,''),step(`Combien vaut la moitié de ${x} ?`,z,`Additionne ${x} et ${z}.`)],`${x} + ${z}`);
-    case 20:return make([ask(2,`Multiplie ${y} par 10.`)],`${y} × 10`);
-    case 25:return make([ask(100,''),step(`Combien vaut la moitié de ${h} ?`,h/2,`Divise encore ${h/2} par 2.`)],`${h} ÷ 2 ÷ 2`);
-    case 50:return make([ask(100,`Prends la moitié de ${h}.`)],`${h} ÷ 2`);
-    case 75:{
-      const quarter=step(`Combien font ${a} × 25 ?`,a*25,`Triple ${a*25}.`);
-      const support=item(fact('extra',25,a))?.box || 1;
-      const steps=support<3
-        ? [ask(100,''),{...quarter,prompt:`Divise ${h} par 2, puis encore par 2. Combien obtiens-tu ?`}]
-        : [quarter];
-      return make(steps,`${a} × 25 × 3 = ${a*25} × 3`);
-    }
-  }
-}
 function page(id){
   for(const section of document.querySelectorAll('main > section')) section.hidden=section.id!==id;
   $('nav').hidden=id==='play';
@@ -262,18 +290,27 @@ function page(id){
     button.setAttribute('aria-pressed',String(button.dataset.page===id));
   }
   if(id==='home') home();
-  if(id==='progress') renderProgress();
-  if(id==='settings') settings();
+  if(id==='play') $('skip').hidden=run?.p!=='mental';
+  if(id==='progress'){
+    $('progressTitle').textContent='Progression · '+activeProfile.name;
+    renderProgress();
+  }
+  if(id==='settings'){
+    $('settingsTitle').textContent='Réglages · '+activeProfile.name;
+    settings();
+  }
 }
 function home(){
   const p=$('pack').value;
+  if(p==='custom') $('customPanel').open=true;
+  renderCustom();
   $('personal').textContent=`Record de série : ${data[p].record}`+
     (p==='mix' && !eligible('extra').length?' · Active une table remarquable dans les réglages.':'');
   const last=data.history.find(entry=>entry.pack===p);
   $('lastResult').hidden=!last;
   $('lastResult').onclick=()=>openResult(last);
   $('lastScore').textContent=last?`Dernière note : ${grade(last)} · ${last.score}/${last.total} sans aide`:'';
-  $('count').disabled=$('timed').disabled=p!=='base' && !eligible('extra').length;
+  $('count').disabled=$('timed').disabled=p==='custom'?!data.custom.selected.length:p!=='base' && !eligible('extra').length;
 }
 function beep(good){
   if(!data.sound) return;
@@ -298,112 +335,30 @@ function anchor(){
     'Pour multiplier un nombre entier par 10, écris un zéro à sa droite.'))];
   return shuffle(options)[0];
 }
-function start(mode){
-  if(run) return;
-  const p=$('pack').value, sequence={};
-  const pools=p==='mix'?['base','extra']:[p];
-  for(const pool of pools) sequence[pool]=ordered(pool,data[pool].sessions+1);
-  run={p,mode,sequence,positions:{base:0,extra:0},retries:[],used:new Set(),
-    counts:{base:0,extra:0},series:{base:0,extra:0},rows:[],
-    errors:Object.fromEntries(types.map(t=>[t,0])),streak:0,best:0,started:null};
-  page('play');
-  $('streak').textContent=`Série : 0 · Record : ${data[p].record}`;
-  $('hint').textContent='';
-  $('answer').textContent='';
-  if(sequence.extra?.length){
-    $('meter').textContent='Point d’appui';
-    $('prompt').textContent=anchor();
-    $('anchor').hidden=false;
-    $('keys').hidden=true;
-  }else begin();
-}
-function begin(){
-  $('anchor').hidden=true;
-  $('keys').hidden=false;
-  run.started=performance.now();
-  // Un compteur avance quand le paquet entre effectivement dans la séance.
-  if(run.p==='mix') data.mix.sessions++;
-  for(const p of Object.keys(run.sequence)){
-    if(run.sequence[p].length || run.p===p) data[p].sessions++;
-  }
-  save();
-  run.timer=setInterval(tick,200);
-  next();
-}
 const duration=ms=>`${Math.floor(ms/60000)} min ${String(Math.floor(ms/1000)%60).padStart(2,'0')} s`;
 function tick(){
   if(!run || run.started===null) return;
   const elapsed=performance.now()-run.started;
-  if(run.mode==='time' && elapsed>=300000){ finish(); return; }
+  const limit=run.p==='mental'?mentalExercise.duration:run.mode==='time'?300000:Infinity;
+  if(elapsed>=limit){finish();return;}
+  if(run.p==='mental'){
+    $('meter').textContent=duration(Math.ceil((limit-elapsed)/1000)*1000)+' restantes';
+    return;
+  }
   const counter=run.mode==='count'
     ? `Question ${run.rows.length+1} / 20`
     : `Question ${run.rows.length+1}`;
   $('meter').textContent=counter+(data.clock
     ? ' · '+duration(run.mode==='time'?Math.ceil((300000-elapsed)/1000)*1000:elapsed):'');
 }
-const exerciseTypes=['product','missing','division'];
-function exercise(f,type,reverse){
-  const [a,b]=reverse?[f.b,f.a]:[f.a,f.b];
-  const product=f.value;
-  const relation=`${a} × ${b} = ${product}`;
-  if(type==='missing'){
-    if(Math.random()<1/3){
-      return {type,prompt:`X ÷ ${a} = ${b}`,fraction:['X',a,b],answer:product,
-        relation,bridge:`X = ${a} × ${b}`,solution:`X = ${product}`};
-    }
-    const left=Math.random()<.5;
-    return {type,prompt:left?`X × ${a} = ${product}`:`${a} × X = ${product}`,
-      answer:b,relation,bridge:`X = ${product} ÷ ${a}`,solution:`X = ${b}`};
-  }
-  if(type==='division'){
-    return {type,prompt:`${product} ÷ ${a} = ?`,answer:b,relation,bridge:`${a} × X = ${product}`,fraction:Math.random()<.5?[product,a,"?"]:null,
-      solution:`${product} ÷ ${a} = ${b}`};
-  }
-  return {type,prompt:`${a} × ${b} = ?`,answer:product,relation,
-    solution:relation,inverse:a===b?null:`${b} × ${a} = ?`};
-}
-function pick(){
-  const i=run.retries.findIndex(retry=>retry.at<=run.rows.length);
-  if(i>=0) return run.retries.splice(i,1)[0];
-  const preferred=run.p==='mix'
-    ? (run.counts.extra<Math.round((run.rows.length+1)*.3)?'extra':'base')
-    : run.p;
-  const other=preferred==='base'?'extra':'base';
-  for(const p of [preferred,other]){
-    const list=run.sequence[p];
-    if(!list?.length) continue;
-    // Un fait en attente de reprise reste hors de la rotation ordinaire.
-    for(let n=0;n<list.length;n++){
-      const f=list[run.positions[p]++%list.length];
-      if(!run.retries.some(retry=>retry.f===f)) return {f};
-    }
-  }
-}
-function next(){
-  if(!run || (run.mode==='count' && run.rows.length===20)){finish();return;}
-  const selection=pick();
-  if(!selection){ finish(); return; }
-  const {f}=selection;
-  run.f=f;
-  if(!run.exerciseTypes?.length) run.exerciseTypes=shuffle([...exerciseTypes]);
-  run.exercise=selection.exercise || exercise(f,run.exerciseTypes.pop(),Math.random()<.5);
-  run.firstMs=null;
-  run.used.add(f.pack);
-  run.counts[f.pack]++;
-  run.assistance=strategy(f);
-  run.errorsHere=[];
-  run.recordedErrors=0;
-  run.pendingResolved=false;
-  run.index=0;
-  show('first',run.exercise.prompt,run.rows.at(-1)?.feedback || '');
-  tick();
-}
 function show(phase,prompt,hint=''){
   run.phase=phase;
   run.since=performance.now();
   run.entry='';
-  $('answer').textContent=run.exercise?.type==='missing'?'X = —':'—';
+  $('answer').textContent=run.exercise?.type==='missing' && phase!=='hint'?'X = —':
+    '—'+(run.exercise?.unit?' '+run.exercise.unit:'');
   const display=$('prompt');
+  display.parentElement.scrollTop=0;
   display.textContent=prompt;
   const fraction=run.exercise?.fraction;
   if(fraction && (phase==='first' || phase==='again')){
@@ -422,90 +377,6 @@ function show(phase,prompt,hint=''){
   }else display.removeAttribute('aria-label');
   $('hint').textContent=hint;
 }
-function error(type){
-  run.errors[type]++;
-  run.errorsHere.push(type);
-}
-function mistake(ms){
-  const type=ms<1500?'précipitation':'connaissance';
-  error(type);
-  const old=item(run.f);
-  data[run.f.pack].items[run.f.id]={box:1,errors:[...(old?.errors || []),type].slice(-8)};
-  run.recordedErrors++;
-  save();
-  beep(false);
-  run.streak=0;
-  run.series[run.f.pack]=0;
-  $('streak').textContent=`Série : 0 · Record : ${data[run.p].record}`;
-}
-function hintStep(){
-  show('hint',run.assistance.steps[run.index].prompt,'On décompose le calcul.');
-}
-function correction(){
-  const q=run.exercise;
-  const solution=q.type==='product'?run.assistance.full:
-    q.solution+' · '+(q.type==='division'?q.relation:run.assistance.full);
-  show('copy',solution,'Retape '+q.answer+' pour continuer.');
-}
-function submit(){
-  if(run.phase==='first'){
-    const ms=performance.now()-run.since;
-    run.firstMs=ms;
-    const box=item(run.f)?.box || 1;
-    if(+run.entry===run.exercise.answer){
-      if(ms>(run.f.pack==='base'?6000:10000)) error('fragile');
-      resolve(run.errorsHere.length?'slow':'fast');
-      return;
-    }
-    mistake(ms);
-    // Les deux orientations utilisent le même fait et la même boîte.
-    if(box>=3 && run.exercise.inverse) show('inverse',run.exercise.inverse,'Essaie dans cet ordre.');
-    else hintStep();
-    return;
-  }
-  if(run.phase==='copy'){
-    if(+run.entry===run.exercise.answer) resolve('failed');
-    else{mistake(performance.now()-run.since);correction();}
-    return;
-  }
-  if(run.phase==='hint'){
-    const step=run.assistance.steps[run.index];
-    if(+run.entry!==step.value){
-      mistake(performance.now()-run.since);
-      correction();
-    }else if(++run.index<run.assistance.steps.length) hintStep();
-    else show('again',run.exercise.prompt,run.exercise.type==='product'?step.after:
-      step.after+' Puis utilise : '+run.exercise.bridge);
-    return;
-  }
-  if(+run.entry===run.exercise.answer){resolve('helped');return;}
-  mistake(performance.now()-run.since);
-  if(run.phase==='inverse') hintStep();
-  else correction();
-}
-function resolve(outcome){
-  const f=run.f, p=f.pack, old=item(f), first=outcome==='fast'||outcome==='slow';
-  const box=first?Math.min(5,(old?.box || 1)+(outcome==='fast'?1:0)):1;
-  data[p].items[f.id]={box,errors:[...(old?.errors || []),...run.errorsHere.slice(run.recordedErrors)].slice(-8)};
-  if(first){
-    run.best=Math.max(run.best,++run.streak);
-    data[p].record=Math.max(data[p].record,++run.series[p]);
-    if(run.p==='mix') data.mix.record=Math.max(data.mix.record,run.streak);
-  }
-  if(outcome==='failed'){
-    const at=run.rows.length+4+Math.floor(Math.random()*3);
-    run.retries.push({f,at,exercise:run.exercise});
-  }
-  const feedback={fast:'Bien joué.',slow:'C’est juste. Ce calcul reste à consolider.',
-    helped:'Tu as retrouvé le résultat.',failed:'On reprendra ce calcul.'};
-  run.pendingResolved=true;
-  run.rows.push({f,first,outcome,exercise:run.exercise,ms:run.firstMs,
-    assistance:run.assistance.full,feedback:feedback[outcome]});
-  beep(outcome!=='failed');
-  save();
-  $('streak').textContent=`Série : ${run.streak} · Record : ${data[run.p].record}`;
-  next();
-}
 for(const key of ['1','2','3','4','5','6','7','8','9','Effacer','0','Valider']){
   const button=document.createElement('button');
   button.textContent=key;
@@ -515,11 +386,11 @@ for(const key of ['1','2','3','4','5','6','7','8','9','Effacer','0','Valider']){
     tick();
     if(!run) return;
     if(key==='Valider'){
-      if(run.entry) submit();
+      if(run.entry) run.p==='mental'?answerMental(Number(run.entry)):submit();
     }else{
       if(key==='Effacer') run.entry=run.entry.slice(0,-1);
-      else if(run.entry.length<5) run.entry=run.entry==='0'?key:run.entry+key;
-      $('answer').textContent=(run.exercise.type==='missing'?'X = ':'')+(run.entry||'—');
+      else if(run.entry.length<6) run.entry=run.entry==='0'?key:run.entry+key;
+      $('answer').textContent=(run.exercise.type==='missing' && run.phase!=='hint'?'X = ':'')+(run.entry||'—')+(run.exercise.unit?' '+run.exercise.unit:'');
     }
   };
   $('keys').append(button);
@@ -529,25 +400,10 @@ function paragraph(parent,message){
   p.textContent=message;
   parent.append(p);
 }
-function weakest(p){
-  const scores=new Map();
-  for(const row of run.rows.filter(r=>r.f.pack===p)){
-    const {a,b}=row.f;
-    const grouped=p==='base'?[...new Set([a,b])]:[a===11 && b===12 && !data.enabled.includes(11)?12:a];
-    for(const n of grouped){
-      const score=scores.get(n)||{n,miss:0,total:0};
-      score.total++;
-      if(!row.first) score.miss++;
-      scores.set(n,score);
-    }
-  }
-  return [...scores.values()].filter(s=>s.miss)
-    .sort((a,b)=>b.miss/b.total-a.miss/a.total || b.miss-a.miss || a.n-b.n)
-    .slice(0,3).map(s=>'×'+s.n).join(', ') || 'aucune erreur';
-}
 let report='';
 function finish(){
   if(!run) return;
+  if(run.p==='mental'){finishMental();return;}
   if(run.started===null){run=null;page('home');return;}
   clearInterval(run.timer);
   const elapsed=Math.min(performance.now()-run.started,run.mode==='time'?300000:Infinity);
@@ -589,15 +445,12 @@ function finish(){
   if(weak.length) add('Tables à retravailler · '+weak.join(' / '));
   entry.missed=missed.slice(0,300).map(row=>row.exercise.prompt+' · '+
     (row.exercise.type==='product'?'':row.exercise.solution+' · ')+row.assistance);
-  entry.report=[`Enya — ${dateLabel(entry)}`,entry.total?'Note : '+grade(entry):'Séance sans note',overview,
+  entry.report=[`${activeProfile.name} — ${dateLabel(entry)}`,entry.total?'Note : '+grade(entry):'Séance sans note',overview,
     'Faits ratés : '+(missed.slice(0,15).map(r=>r.exercise.prompt).join(', ')||'aucun')+
       (missed.length>15?` (+ ${missed.length-15})`:''),
     ...(weak.length?['Tables à retravailler : '+weak.join(' / ')]:[])].join('\n');
   if(entry.total){
-    const samePack=[entry,...data.history.filter(saved=>saved.pack===entry.pack)].slice(0,30);
-    data.history=[...samePack,...data.history.filter(saved=>saved.pack!==entry.pack)]
-      .sort((a,b)=>b.date-a.date);
-    save();
+    saveSession(entry);
   }
   run=null;
   openResult(entry);
@@ -606,7 +459,7 @@ const seconds=ms=>(ms/1000).toLocaleString('fr-FR',{maximumFractionDigits:1});
 const dateLabel=entry=>new Date(entry.date).toLocaleDateString('fr-FR');
 const grade=entry=>(20*entry.score/entry.total).toLocaleString('fr-FR',{maximumFractionDigits:1})+' / 20';
 function openResult(entry){
-  $('note').textContent=entry.total?'Note : '+grade(entry):'Séance sans note';
+  $('note').textContent=entry.pack==='mental'?`${entry.score} bonne${entry.score===1?'':'s'} réponse${entry.score===1?'':'s'}`:entry.total?'Note : '+grade(entry):'Séance sans note';
   const summary=$('summary');
   summary.replaceChildren();
   for(const line of entry.details) paragraph(summary,line);
@@ -646,6 +499,19 @@ function renderProgress(){
     trend.textContent='Les prochains bilans apparaîtront ici après la première séance notée.';
     return;
   }
+  if(latest.pack==='mental'){
+    const [first,second]=entries.filter(entry=>entry.elapsed===mentalExercise.duration);
+    trend.textContent=second
+      ? `Deux derniers défis complets : ${second.score} → ${first.score} bonnes réponses · ${second.problems} → ${first.problems} problèmes réussis.`
+      : 'Termine deux défis de deux minutes pour comparer tes résultats.';
+    for(const entry of entries){
+      const button=document.createElement('button');
+      button.textContent=`${dateLabel(entry)} · ${entry.score} réussies sur ${entry.total} · ${entry.elapsed===mentalExercise.duration?'Défi complet':'Séance écourtée'} · ${duration(entry.elapsed)}`;
+      button.onclick=()=>openResult(entry);
+      list.append(button);
+    }
+    return;
+  }
   const previous=entries.slice(1).find(entry=>entry.mode===latest.mode &&
     (entry.mode==='time'||entry.total===latest.total));
   trend.textContent=previous
@@ -681,12 +547,13 @@ $('share').onclick=async()=>{
 let tab='base';
 function board(){
   $('detail').textContent='Touche une case pour voir son détail.';
-  const active=eligible(tab);
+  const active=tab==='custom'?customFacts(data.custom.tables,data.custom.max):eligible(tab);
   const counts=Array(6).fill(0);
   for(const f of active) counts[item(f)?.box||0]++;
   $('mastery').textContent=`${active.length-counts[0]}/${active.length} calculs travaillés · ${counts[4]+counts[5]} aux niveaux 4 ou 5.`;
-  const rows=tab==='base'?range(2,data.max):tables;
-  const columns=range(2,tab==='base'?data.max:12);
+  const rows=tab==='custom'?data.custom.tables:tab==='base'?range(2,data.max):tables;
+  const columns=tab==='custom'?range(1,data.custom.max):range(2,tab==='base'?data.max:12);
+  if(!rows.length){$('board').textContent='Ajoute une table depuis l’accueil pour voir sa progression.';return;}
   const table=document.createElement('table');
   function head(text,scope){
     const cell=document.createElement('th');
@@ -702,7 +569,7 @@ function board(){
     row.append(head(a,'row'));
     for(const b of columns){
       const cell=row.insertCell();
-      const f=tab==='base'?fact(tab,a,b):facts.extra.find(f=>f.a===a && f.b===b ||
+      const f=tab!=='extra'?fact(tab,a,b):facts.extra.find(f=>f.a===a && f.b===b ||
         a===12 && b===11 && f.a===11 && f.b===12);
       if(!f) continue;
       const button=document.createElement('button'), saved=item(f);
@@ -755,19 +622,20 @@ $('export').onclick=()=>{
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   const link=document.createElement('a');
   link.href=url;
-  link.download='progression-enya.json';
+  link.download='progression-'+activeProfile.name.replace(/[^\p{L}\d-]/gu,'-')+'.json';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 };
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
+  const destination=activeProfile;
   const file=$('file').files[0];
   $('file').value='';
   if(!file) return;
   try{
     if(file.size>16000000) throw Error();
     const imported=parse(await file.text());
-    if(run || $('settings').hidden) return;
+    if(run || $('settings').hidden || destination!==activeProfile) return;
     data=imported;
     $('settingsStatus').textContent=save()?'Progression importée.':'Progression importée pour cette ouverture.';
     settings();
@@ -787,6 +655,112 @@ $('count').onclick=()=>start('count');
 $('timed').onclick=()=>start('time');
 $('stop').onclick=finish;
 $('anchor').onclick=begin;
+function saveSession(entry){
+  const samePack=[entry,...data.history.filter(saved=>saved.pack===entry.pack)].slice(0,30);
+  data.history=[...samePack,...data.history.filter(saved=>saved.pack!==entry.pack)]
+    .sort((a,b)=>b.date-a.date);
+  save();
+}
+function renderProfiles(){
+  const select=$('profiles');
+  select.replaceChildren();
+  for(const profile of [...profiles,{id:'new',name:'Ajouter un profil…'}]){
+    const option=document.createElement('option');
+    option.value=profile.id;
+    option.textContent=profile.name;
+    select.append(option);
+  }
+  select.value=activeProfile.id;
+}
+function selectProfile(profile){
+  if(run) return;
+  activeProfile=profile;
+  data=loadProfile();
+  try{
+    localStorage.setItem(profileKey,JSON.stringify({profiles,active:profile.id}));
+  }catch{notice('Le choix du profil n’a pas pu être enregistré sur cet appareil.');}
+  $('profileForm').hidden=true;
+  $('customPanel').open=false;
+  $('customStatus').textContent='';
+  $('settingsStatus').textContent='';
+  $('pack').value='base';
+  $('historyPack').value='base';
+  renderProfiles();
+  home();
+}
+function initProfiles(){
+  renderProfiles();
+  $('profiles').onchange=()=>{
+    const id=$('profiles').value;
+    if(id==='new'){
+      $('profileForm').hidden=false;
+      $('profileName').focus();
+      return;
+    }
+    const profile=profiles.find(candidate=>candidate.id===id);
+    if(profile) selectProfile(profile);
+  };
+  $('profileForm').onsubmit=event=>{
+    event.preventDefault();
+    const name=$('profileName').value.trim();
+    if(!name || name.length>30) return;
+    if(profiles.some(profile=>profile.name.toLocaleLowerCase('fr')===name.toLocaleLowerCase('fr'))){
+      $('profileStatus').textContent='Ce prénom figure déjà dans la liste.';
+      return;
+    }
+    const profile={id:'p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),name};
+    profiles.push(profile);
+    $('profileName').value='';
+    $('profileStatus').textContent='';
+    selectProfile(profile);
+  };
+}
+function renderCustom(){
+  $('customMax').value=data.custom.max;
+  const choices=$('customChoices');
+  choices.replaceChildren();
+  if(!data.custom.tables.length){
+    paragraph(choices,'Ajoute une table, par exemple 16 ou 23.');
+    return;
+  }
+  for(const n of data.custom.tables){
+    const label=document.createElement('label'), checkbox=document.createElement('input');
+    checkbox.type='checkbox';
+    checkbox.checked=data.custom.selected.includes(n);
+    checkbox.onchange=()=>{
+      if(checkbox.checked) data.custom.selected.push(n);
+      else data.custom.selected=data.custom.selected.filter(number=>number!==n);
+      $('pack').value='custom';
+      $('count').disabled=$('timed').disabled=!data.custom.selected.length;
+      save();
+      home();
+    };
+    label.append(checkbox,'× '+n);
+    choices.append(label);
+  }
+}
+$('customForm').onsubmit=event=>{
+  event.preventDefault();
+  const number=Number($('customNumber').value);
+  if(!integer(number,1,9999)) return;
+  const collection=data.custom;
+  if(!collection.tables.includes(number)) collection.tables.push(number);
+  collection.tables.sort((a,b)=>a-b);
+  if(!collection.selected.includes(number)) collection.selected.push(number);
+  $('pack').value='custom';
+  $('customNumber').value='';
+  $('customStatus').textContent='Table de '+number+' sélectionnée.';
+  save();
+  home();
+};
+$('customMax').onchange=()=>{
+  data.custom.max=+$('customMax').value;
+  save();
+};
+$('mentalStart').onclick=startMental;
+$('skip').onclick=()=>answerMental(null);
+
+initProfiles();
 home();
 if('serviceWorker' in navigator && location.protocol!=='file:'){
   navigator.serviceWorker.register('./sw.js').catch(()=>{
