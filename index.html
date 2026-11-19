@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#254b70">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<title>Calcul mental</title>
+<title>Mes entraînements</title>
 <style>
 :root{color-scheme:light dark;--bg:#eef4fa;--card:#fff;--ink:#17334d;--accent:#254b70;--edge:#b9cadd}
 @media(prefers-color-scheme:dark){
@@ -18,7 +18,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:1rem system-ui,sans-ser
 .activity{min-width:0;border:1px solid var(--edge);border-radius:12px;padding:11px}
 input:not([type=checkbox]){max-width:100%;min-width:0;min-height:44px;font:inherit;padding:6px}
 #customNumber{width:8rem}
-summary{padding:8px 0;cursor:pointer}
+#customPanel{min-inline-size:0;margin:10px 0;padding:8px;border:1px solid var(--edge);border-radius:10px}
+#customPanel p:last-of-type{margin-bottom:4px}
 .playHead{justify-content:space-between;align-items:center}
 .playHead p{margin:0}
 .questionZone{max-height:30dvh;overflow:auto;overflow-wrap:anywhere}
@@ -62,13 +63,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 </style>
 <main>
 <nav id="nav" aria-label="Navigation">
-<button data-page="home">Accueil</button>
+<button data-page="home">Menu principal</button>
 <button data-page="progress">Progression</button>
 <button data-page="settings">Réglages</button>
 </nav>
 <p id="notice" role="status" hidden></p>
 <section id="home">
-<h1>Calcul mental</h1>
+<h1>Mes entraînements</h1>
 <label>Profil <select id="profiles"></select></label>
 <form id="profileForm" hidden>
 <label for="profileName">Prénom du nouveau profil</label>
@@ -79,16 +80,19 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 <div class="activity">
 <h2>Tables</h2>
 <label>Paquet <select id="pack"><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option><option value="custom">Mes tables</option></select></label>
-<details id="customPanel">
-<summary>Mes tables</summary>
+<div id="customHome">
+<fieldset id="customPanel">
+<legend>Mes tables personnalisées</legend>
 <form id="customForm">
 <label for="customNumber">Numéro de table (1 à 9 999)</label>
-<div class="row"><input id="customNumber" type="number" min="1" max="9999" inputmode="numeric" required><button>Ajouter</button></div>
+<div class="row"><input id="customNumber" type="number" min="1" max="9999" inputmode="numeric" placeholder="16 ou 17" required><button>Ajouter la table</button></div>
 </form>
-<label>Multiplicateurs <select id="customMax"><option value="10">1 à 10</option><option value="12">1 à 12</option></select></label>
+<label>Multiplier par <select id="customMax"><option value="10">1 à 10</option><option value="12">1 à 12</option></select></label>
 <div id="customChoices" class="row"></div>
 <p id="customStatus" role="status"></p>
-</details>
+<button type="button" id="practiceCustom" hidden>Aller aux séances de mes tables</button>
+</fieldset>
+</div>
 <p id="personal"></p>
 <p id="lastScore"></p>
 <button id="lastResult" hidden>Revoir mon dernier bilan</button>
@@ -116,9 +120,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 </section>
 <section id="results" hidden>
 <h2>Bilan de la séance</h2>
+<p id="resultActivity"></p>
 <strong id="note"></strong>
 <div id="summary"></div>
-<div class="row"><button id="seeHistory">Voir mon historique</button></div>
+<div class="row"><button class="primary" id="backHome">Menu principal</button><button id="seeHistory">Tous mes résultats</button></div>
 <button id="share" class="primary">Envoyer mon bilan</button>
 <p id="shareStatus" role="status"></p>
 <pre id="shareText" hidden></pre>
@@ -130,7 +135,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 <button data-view="grid" aria-pressed="false">Grille des tables</button>
 </div>
 <div id="historyView">
-<label>Paquet <select id="historyPack"><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option><option value="custom">Mes tables</option><option value="mental">Défi mental</option></select></label>
+<label>Exercice <select id="historyPack"><option value="all">Tous les exercices</option><option value="base">Tables de base</option><option value="extra">Tables remarquables</option><option value="mix">Mélange</option><option value="custom">Mes tables</option><option value="mental">Défi mental</option></select></label>
 <p id="trend"></p>
 <div id="historyList"></div>
 </div>
@@ -148,7 +153,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text}
 </section>
 <section id="settings" hidden>
 <h2 id="settingsTitle">Réglages</h2>
-<label>Table maximale <select id="max"><option>10</option><option>12</option></select></label>
+<div id="customSettings"></div>
+<label>Tables de base jusqu’à <select id="max"><option>10</option><option>12</option></select></label>
 <label><input id="clock" type="checkbox"> Afficher le chrono</label>
 <label><input id="sound" type="checkbox"> Activer les sons</label>
 <fieldset><legend>Tables remarquables actives</legend><div class="row" id="options"></div></fieldset>
@@ -263,8 +269,30 @@ try{
   }
 }catch{notice('Les profils enregistrés sont illisibles ou inaccessibles.');}
 data=loadProfile();
-function save(){
-  try{localStorage.setItem(profileStorage(activeProfile),JSON.stringify(data));return true;}
+function historyKey(entry){
+  return entry.id||JSON.stringify([entry.pack,entry.mode,entry.date,entry.score,entry.total,entry.report]);
+}
+function collectHistory(entries){
+  const unique=new Map(), counts=new Map();
+  for(const entry of entries){
+    if(validSession(entry) && !unique.has(historyKey(entry))) unique.set(historyKey(entry),entry);
+  }
+  return [...unique.values()].sort((a,b)=>b.date-a.date).filter(entry=>{
+    const count=(counts.get(entry.pack)||0)+1;
+    counts.set(entry.pack,count);
+    return count<=30;
+  });
+}
+function save(replaceHistory=false){
+  try{
+    if(!replaceHistory){
+      const raw=localStorage.getItem(profileStorage(activeProfile));
+      const stored=raw?parse(raw).history:[];
+      data.history=collectHistory([...data.history,...stored]);
+    }
+    localStorage.setItem(profileStorage(activeProfile),JSON.stringify(data));
+    return true;
+  }
   catch{notice('La progression ne peut pas être enregistrée sur ce téléphone.');return false;}
 }
 const item = f => data[f.pack].items[f.id];
@@ -289,7 +317,10 @@ function page(id){
   for(const button of $('nav').querySelectorAll('button')){
     button.setAttribute('aria-pressed',String(button.dataset.page===id));
   }
-  if(id==='home') home();
+  if(id==='home'){
+    placeCustomPanel('customHome');
+    home();
+  }
   if(id==='play') $('skip').hidden=run?.p!=='mental';
   if(id==='progress'){
     $('progressTitle').textContent='Progression · '+activeProfile.name;
@@ -297,19 +328,26 @@ function page(id){
   }
   if(id==='settings'){
     $('settingsTitle').textContent='Réglages · '+activeProfile.name;
+    placeCustomPanel('customSettings');
     settings();
   }
 }
+function placeCustomPanel(destination){
+  $(destination).append($('customPanel'));
+  $('practiceCustom').hidden=destination!=='customSettings';
+}
 function home(){
-  const p=$('pack').value;
-  if(p==='custom') $('customPanel').open=true;
   renderCustom();
+  updateTableStart();
+}
+function updateTableStart(){
+  const p=$('pack').value;
   $('personal').textContent=`Record de série : ${data[p].record}`+
     (p==='mix' && !eligible('extra').length?' · Active une table remarquable dans les réglages.':'');
-  const last=data.history.find(entry=>entry.pack===p);
+  const last=data.history[0];
   $('lastResult').hidden=!last;
   $('lastResult').onclick=()=>openResult(last);
-  $('lastScore').textContent=last?`Dernière note : ${grade(last)} · ${last.score}/${last.total} sans aide`:'';
+  $('lastScore').textContent=last?`Dernier résultat · ${names[last.pack]} : ${last.pack==='mental'?last.score+' réussites sur '+last.total:grade(last)}`:'';
   $('count').disabled=$('timed').disabled=p==='custom'?!data.custom.selected.length:p!=='base' && !eligible('extra').length;
 }
 function beep(good){
@@ -457,8 +495,10 @@ function finish(){
 }
 const seconds=ms=>(ms/1000).toLocaleString('fr-FR',{maximumFractionDigits:1});
 const dateLabel=entry=>new Date(entry.date).toLocaleDateString('fr-FR');
+const dateTimeLabel=entry=>new Date(entry.date).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const grade=entry=>(20*entry.score/entry.total).toLocaleString('fr-FR',{maximumFractionDigits:1})+' / 20';
 function openResult(entry){
+  $('resultActivity').textContent=activeProfile.name+' · '+names[entry.pack]+' · '+dateTimeLabel(entry);
   $('note').textContent=entry.pack==='mental'?`${entry.score} bonne${entry.score===1?'':'s'} réponse${entry.score===1?'':'s'}`:entry.total?'Note : '+grade(entry):'Séance sans note';
   const summary=$('summary');
   summary.replaceChildren();
@@ -474,7 +514,7 @@ function openResult(entry){
   }
   report=entry.report;
   $('seeHistory').onclick=()=>{
-    $('historyPack').value=entry.pack;
+    $('historyPack').value='all';
     progressView='history';
     page('progress');
   };
@@ -490,13 +530,28 @@ function renderProgress(){
   $('gridView').hidden=progressView!=='grid';
   $('historyView').hidden=progressView!=='history';
   if(progressView==='grid'){board();return;}
-  const entries=data.history.filter(entry=>entry.pack===($('historyPack').value||'base'));
+  const filter=$('historyPack').value||'all';
+  const entries=data.history.filter(entry=>filter==='all'||entry.pack===filter);
   const [latest]=entries;
   const trend=$('trend');
   const list=$('historyList');
   list.replaceChildren();
   if(!latest){
     trend.textContent='Les prochains bilans apparaîtront ici après la première séance notée.';
+    return;
+  }
+  if(filter==='all'){
+    trend.textContent=`${entries.length} séance(s) enregistrée(s) pour ${activeProfile.name}. Touche un résultat pour revoir son bilan.`;
+    for(const entry of entries){
+      const button=document.createElement('button'), meta=document.createElement('small');
+      button.textContent=dateTimeLabel(entry)+' · '+names[entry.pack];
+      meta.textContent=entry.pack==='mental'
+        ? `${entry.score}/${entry.total} réussies · ${entry.elapsed===mentalExercise.duration?'Défi complet':'Séance écourtée'} · ${duration(entry.elapsed)}`
+        : `Note : ${grade(entry)} · ${entry.score}/${entry.total} sans aide`;
+      button.append(meta);
+      button.onclick=()=>openResult(entry);
+      list.append(button);
+    }
     return;
   }
   if(latest.pack==='mental'){
@@ -526,7 +581,7 @@ function renderProgress(){
     list.append(button);
   }
 }
-$('historyPack').value='base';
+$('historyPack').value='all';
 $('historyPack').onchange=renderProgress;
 $('progressViews').onclick=event=>{
   if(!event.target.dataset.view) return;
@@ -594,6 +649,7 @@ $('tabs').onclick=event=>{
   board();
 };
 function settings(){
+  renderCustom();
   $('max').value=data.max;
   $('clock').checked=data.clock;
   $('sound').checked=data.sound;
@@ -637,7 +693,7 @@ $('file').onchange=async()=>{
     const imported=parse(await file.text());
     if(run || $('settings').hidden || destination!==activeProfile) return;
     data=imported;
-    $('settingsStatus').textContent=save()?'Progression importée.':'Progression importée pour cette ouverture.';
+    $('settingsStatus').textContent=save(true)?'Progression importée.':'Progression importée pour cette ouverture.';
     settings();
   }catch{$('settingsStatus').textContent='Ce fichier ne contient pas une progression valide.';}
 };
@@ -645,20 +701,28 @@ $('reset').onclick=()=>{$('verify').hidden=false;$('cancel').focus();};
 $('cancel').onclick=()=>{$('verify').hidden=true;$('reset').focus();};
 $('erase').onclick=()=>{
   data=fresh();
-  $('settingsStatus').textContent=save()?'Progression réinitialisée.':'Progression réinitialisée pour cette ouverture.';
+  $('settingsStatus').textContent=save(true)?'Progression réinitialisée.':'Progression réinitialisée pour cette ouverture.';
   settings();
   $('reset').focus();
 };
-$('nav').onclick=event=>{if(event.target.dataset.page) page(event.target.dataset.page);};
+$('backHome').onclick=()=>page('home');
+$('nav').onclick=event=>{
+  const target=event.target.dataset.page;
+  if(!target) return;
+  if(target==='progress'){
+    progressView='history';
+    $('historyPack').value='all';
+  }
+  page(target);
+};
 $('pack').onchange=home;
 $('count').onclick=()=>start('count');
 $('timed').onclick=()=>start('time');
 $('stop').onclick=finish;
 $('anchor').onclick=begin;
 function saveSession(entry){
-  const samePack=[entry,...data.history.filter(saved=>saved.pack===entry.pack)].slice(0,30);
-  data.history=[...samePack,...data.history.filter(saved=>saved.pack!==entry.pack)]
-    .sort((a,b)=>b.date-a.date);
+  entry.id='s-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+  data.history=collectHistory([entry,...data.history]);
   save();
 }
 function renderProfiles(){
@@ -680,11 +744,10 @@ function selectProfile(profile){
     localStorage.setItem(profileKey,JSON.stringify({profiles,active:profile.id}));
   }catch{notice('Le choix du profil n’a pas pu être enregistré sur cet appareil.');}
   $('profileForm').hidden=true;
-  $('customPanel').open=false;
   $('customStatus').textContent='';
   $('settingsStatus').textContent='';
   $('pack').value='base';
-  $('historyPack').value='base';
+  $('historyPack').value='all';
   renderProfiles();
   home();
 }
@@ -717,10 +780,11 @@ function initProfiles(){
 }
 function renderCustom(){
   $('customMax').value=data.custom.max;
+  $('practiceCustom').disabled=!data.custom.selected.length;
   const choices=$('customChoices');
   choices.replaceChildren();
   if(!data.custom.tables.length){
-    paragraph(choices,'Ajoute une table, par exemple 16 ou 23.');
+    paragraph(choices,'Saisis une table, par exemple 16 ou 17. Tu peux en sélectionner plusieurs.');
     return;
   }
   for(const n of data.custom.tables){
@@ -728,12 +792,12 @@ function renderCustom(){
     checkbox.type='checkbox';
     checkbox.checked=data.custom.selected.includes(n);
     checkbox.onchange=()=>{
-      if(checkbox.checked) data.custom.selected.push(n);
+      if(checkbox.checked && !data.custom.selected.includes(n)) data.custom.selected.push(n);
       else data.custom.selected=data.custom.selected.filter(number=>number!==n);
       $('pack').value='custom';
-      $('count').disabled=$('timed').disabled=!data.custom.selected.length;
+      $('practiceCustom').disabled=!data.custom.selected.length;
       save();
-      home();
+      updateTableStart();
     };
     label.append(checkbox,'× '+n);
     choices.append(label);
@@ -752,6 +816,11 @@ $('customForm').onsubmit=event=>{
   $('customStatus').textContent='Table de '+number+' sélectionnée.';
   save();
   home();
+};
+$('practiceCustom').onclick=()=>{
+  $('pack').value='custom';
+  page('home');
+  $('count').focus();
 };
 $('customMax').onchange=()=>{
   data.custom.max=+$('customMax').value;
