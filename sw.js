@@ -1,4 +1,4 @@
-const CACHE_VERSION = 6;
+const CACHE_VERSION = 7;
 const PREFIX = 'tables-enya:' + self.registration.scope + ':';
 const CACHE = PREFIX + CACHE_VERSION;
 const FILES = ['./index.html', './tables.js', './mental.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
